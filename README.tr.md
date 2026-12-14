@@ -34,7 +34,7 @@ Kısaca:
    npm install -g @webos-tools/cli
    ares-setup-device --add tv --info "{'host':'TV_IP_ADRESI','port':'9922','username':'prisoner'}"
    ares-novacom --device tv --getkey
-   ares-install --device tv com.tossubs.app_0.6.0_all.ipk
+   ares-install --device tv com.tossubs.app_<sürüm>_all.ipk
    ares-launch  --device tv com.tossubs.app
    ```
 4. TV'de uygulama açılınca sihirbazı izle: çeviri dilini seç, HDMI girişini seç, anahtarı QR kodla telefondan gir.
@@ -61,7 +61,7 @@ Node.js 14–16 ve webOS CLI kurulu bir makinede:
 
 ```bash
 git clone https://github.com/tolgakurtuluss/tos-subs.git
-cd <depo-adi>
+cd tos-subs
 npm install
 sh tools/build-release.sh        # anahtarsız paket → dist/release/*.ipk
 ```
@@ -88,6 +88,6 @@ Hata/öneri için [issue aç](../../issues); kod katkısı için [CONTRIBUTING.m
 
 [GNU AGPL v3.0](LICENSE). Bu proje, Emrah AYDIN'ın (Copyright © 2026) AGPL-3.0 ile yayımladığı TranslateOS'tan türetilmiş, değiştirilmiş bir sürümdür; telif bildirimi lisans gereği korunur. Değiştirilmiş sürümü dağıtan ya da servis olarak sunan herkes kaynak kodunu aynı lisansla açmalıdır.
 
-Üçüncü taraf: [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, eşleşme bildirimi), Google Gemini API.
+Üçüncü taraf: [Inter](https://rsms.me/inter/) yazı tipi (SIL OFL 1.1, `app/fonts/OFL.txt`), [Lucide](https://lucide.dev) simgeleri (ISC), [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, eşleşme bildirimi), Google Gemini API.
 
 tos-subs bağımsız bir projedir; Rockstar Games, Take-Two, Sony Interactive Entertainment veya LG Electronics ile bağlantısı yoktur. Tüm ticari markalar ilgili sahiplerine aittir.

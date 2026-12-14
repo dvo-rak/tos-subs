@@ -1,5 +1,5 @@
 {
   "id": "com.tossubs.app.service",
   "description": "tos-subs subtitle service",
-  "services": [ { "name": "com.tossubs.app.service", "description": "Ekranı okur, çevirir, uygulamaya bildirir" } ]
+  "services": [ { "name": "com.tossubs.app.service", "description": "Reads the subtitle area, translates it and reports to the app" } ]
 }
