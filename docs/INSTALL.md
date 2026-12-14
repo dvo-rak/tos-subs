@@ -32,7 +32,7 @@ npm install -g @webos-tools/cli
 ares-setup-device --add tv --info "{'host':'TV_IP_ADDRESS','port':'9922','username':'prisoner'}"
 ares-novacom --device tv --getkey        # asks for the passphrase
 
-ares-install --device tv com.tossubs.app_0.6.0_all.ipk
+ares-install --device tv com.tossubs.app_<version>_all.ipk
 ares-launch  --device tv com.tossubs.app
 ```
 
