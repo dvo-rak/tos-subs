@@ -8,6 +8,7 @@
   var statusEl = document.getElementById('status');
   var menuEl = document.getElementById('menu');
   var badgeEl = document.getElementById('badge');
+  var lightEl = document.getElementById('light'), areaEl = document.getElementById('area'), previewEl = document.getElementById('preview');
   var bridges = {};
   var enabled = true, port = 1, statusTimer = null, lastBbox = null, menuTimer = null, menuCloseTimer = null, placement = 'bottom';
 
@@ -194,6 +195,18 @@
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   var I18N = window.I18N || { en: {} };
+  // --- 0.8.0 görünüm: yazı boyu, rengi, durum ışığı (bu TV'de saklanır) ---
+  var SIZES = ['s', 'm', 'l', 'xl'], COLORS = ['yellow', 'white', 'cyan'], COLOR_HEX = { yellow: '#ffe066', white: '#ffffff', cyan: '#7dd3fc' };
+  var AREAS = ['standard', 'wide', 'high', 'tall'], region = 'standard';
+  function look(k, list, def) { var v = store.get(k); return list.indexOf(v) >= 0 ? v : def; }
+  function cycle(list, cur, d) { var i = list.indexOf(cur); if (i < 0) i = 0; return list[(i + d + list.length) % list.length]; }
+  function applyLook() {
+    var sz = look('size', SIZES, 'm'), col = look('color', COLORS, 'yellow');
+    SIZES.forEach(function (x) { subEl.classList.toggle('sz-' + x, x === sz && x !== 'm'); });
+    COLORS.forEach(function (x) { subEl.classList.toggle('c-' + x, x === col && x !== 'yellow'); });
+    if (subEl.style.display !== 'none') reportRect();   // kutu boyu değişti: servis altındaki alanı doğru bilsin
+    lightEl.style.display = store.get('light') === '0' ? 'none' : 'block';
+  }
   var UI_CODES = ['en', 'tr', 'es', 'de', 'fr', 'pt', 'ru'];
   function deviceLang() { return String((navigator.languages && navigator.languages[0]) || navigator.language || 'en'); }
   function uiCode() { var o = store.get('ui'); if (o && I18N[o]) return o; var d = deviceLang().slice(0, 2).toLowerCase(); return I18N[d] ? d : 'en'; }
@@ -229,7 +242,7 @@
   var PLACE_IDS = ['bottom', 'above', 'cover'];
   var STEP_IDS = ['welcome', 'language', 'hdmi', 'key', 'place', 'ready'];
   var wiz = { open: false, step: 0, r: 0, c: 0, rows: [], hasKey: false, url: '', qr: '', showQr: false, msg: '', single: false, diag: false, perf: null, diagTimer: null };
-  var menu = { open: false, i: 0 };
+  var menu = { open: false, i: 0, scroll: 0 };
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function placeIndex() { for (var i = 0; i < PLACE_IDS.length; i++) if (PLACE_IDS[i] === placement) return i; return 0; }
@@ -429,6 +442,32 @@
     renderWiz(); e.preventDefault();
   }
 
+  // --- Durum ışığı ---
+  var lightState = '';
+  function setLight(st) { if (st === lightState) return; lightState = st; lightEl.className = st === 'yellow' ? '' : st; }
+  // --- Arama alanı köşeleri ve görünüm önizlemesi (kısa süreli) ---
+  var areaTimer = null, previewTimer = null;
+  function showArea(rect, ms) {
+    if (!rect) return;
+    areaEl.style.left = Math.round(rect.x0 * W) + 'px'; areaEl.style.top = Math.round(rect.y0 * H) + 'px';
+    areaEl.style.width = Math.round((rect.x1 - rect.x0) * W) + 'px'; areaEl.style.height = Math.round((rect.y1 - rect.y0) * H) + 'px';
+    areaEl.querySelector('.lab').textContent = t('menu.area') + ': ' + t('area.' + region) + ' · ' + t('area.hint');
+    areaEl.style.display = 'block';
+    clearTimeout(areaTimer); areaTimer = setTimeout(hideArea, ms || 4000);
+  }
+  function hideArea() { clearTimeout(areaTimer); areaEl.style.display = 'none'; }
+  function setRegion(id, show) {
+    if (id) region = id;
+    luna('region', SVC + 'setRegion', { region: region }, function (r) { if (r && r.region) region = r.region; if (show) showArea(r && r.rect, 4000); if (menu.open) renderMenu(); });
+  }
+  function showPreview() {
+    var sz = look('size', SIZES, 'm'), px = { s: 26, m: 32, l: 38, xl: 44 }[sz];
+    previewEl.textContent = t('look.sample');
+    previewEl.style.fontSize = px + 'px'; previewEl.style.color = COLOR_HEX[look('color', COLORS, 'yellow')];
+    previewEl.style.display = 'block';
+    clearTimeout(previewTimer); previewTimer = setTimeout(function () { previewEl.style.display = 'none'; }, 3000);
+  }
+
   // --- Menü (OK / Yeşil) ---
   function menuItems() {
     var uiVals = ['auto'].concat(UI_CODES), cur = store.get('ui') || 'auto';
@@ -437,6 +476,11 @@
       { icon: 'captions', label: t('menu.place'), value: placeName(placement), cycle: true, act: function (d) { setPlace(PLACE_IDS[(placeIndex() + d + PLACE_IDS.length) % PLACE_IDS.length]); } },
       { icon: 'languages', label: t('menu.lang'), value: langInfo(target)[1], act: function () { openWizard(1, true); } },
       { icon: 'key-round', label: t('menu.key'), value: wiz.hasKey ? t('menu.yes') : t('menu.no'), act: function () { openWizard(3, true); } },
+      { group: t('menu.gLook') },
+      { id: 'area', icon: 'scan-search', label: t('menu.area'), value: t('area.' + region), cycle: true, act: function (d) { setRegion(cycle(AREAS, region, d), true); } },
+      { icon: 'type', label: t('menu.size'), value: t('size.' + look('size', SIZES, 'm')), cycle: true, act: function (d) { store.set('size', cycle(SIZES, look('size', SIZES, 'm'), d)); applyLook(); showPreview(); } },
+      { icon: 'palette', label: t('menu.color'), swatch: COLOR_HEX[look('color', COLORS, 'yellow')], value: t('color.' + look('color', COLORS, 'yellow')), cycle: true, act: function (d) { store.set('color', cycle(COLORS, look('color', COLORS, 'yellow'), d)); applyLook(); showPreview(); } },
+      { icon: 'circle-dot', label: t('menu.light'), value: store.get('light') === '0' ? t('opt.off') : t('opt.on'), cycle: true, act: function () { store.set('light', store.get('light') === '0' ? '1' : '0'); applyLook(); } },
       { group: t('menu.gDevice') },
       { icon: 'hdmi-port', label: t('menu.hdmi'), value: 'HDMI ' + port, cycle: true, act: function (d) { setPort(((port - 1 + d + 4) % 4) + 1); } },
       { icon: 'globe', label: t('menu.ui'), value: cur === 'auto' ? t('ui.auto') : I18N[cur].name, cycle: true, act: function (d) {
@@ -455,22 +499,37 @@
     var items = menuItems(), fi = -1;
     var pill = wiz.hasKey ? '<span class="pill ok">' + esc(t('menu.on')) + '</span>' : '<span class="pill warn">' + esc(t('menu.nokey')) + '</span>';
     var html = '<div class="mh"><img src="img/logo-192.png" alt=""><div class="t"><div class="n">tos<b>-subs</b></div><div class="v">' + esc(t('menu.lang')) + ': ' + esc(langInfo(target)[1]) + ' · HDMI ' + port + '</div></div>' + pill + '</div>';
+    html += '<div class="ml"><div class="mlin">';
+    var focusedId = '';
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       if (it.group) { html += '<div class="gl">' + esc(it.group) + '</div>'; continue; }
       fi++;
-      var v = it.cycle ? ic('chevron-left', 'l') + esc(it.value) + ic('chevron-right', 'r') : esc(it.value) + ic('chevron-right', 'r');
+      if (fi === menu.i) focusedId = it.id || '';
+      var sw = it.swatch ? '<span class="sw" style="background:' + it.swatch + '"></span>' : '';
+      var v = it.cycle ? ic('chevron-left', 'l') + sw + esc(it.value) + ic('chevron-right', 'r') : esc(it.value) + ic('chevron-right', 'r');
       html += '<div class="mi' + (fi === menu.i ? ' focus' : '') + (it.danger ? ' danger' : '') + '"><span class="it">' + ic(it.icon) + '</span><span class="lb">' + esc(it.label) + '</span><span class="vl">' + v + '</span></div>';
     }
-    html += '<div class="keys"><span><span class="kc">▲▼</span><span class="kc">◀▶</span></span><span><span class="kc">OK</span></span>' +
+    html += '</div></div><div class="keys"><span><span class="kc">▲▼</span><span class="kc">◀▶</span></span><span><span class="kc">OK</span></span>' +
       '<span><span class="kd" style="background:#facc15"></span>' + esc(t('menu.place')) + '</span>' +
       '<span><span class="kd" style="background:#3b82f6"></span>' + esc(t('menu.key')) + '</span>' +
       '<span><span class="kc">1–4</span>HDMI</span></div>';
     menuEl.innerHTML = html + '<div class="legal">tos-subs · AGPL-3.0 · based on TranslateOS © 2026 Emrah AYDIN</div>';
+    // Odaktaki öğe görünür kalsın (Chromium 68: scrollIntoView seçenekleri yerine elle)
+    var ml = menuEl.querySelector('.ml'), f = menuEl.querySelector('.mi.focus');
+    if (ml && f) {
+      var top = f.offsetTop - 50, bottom = f.offsetTop + f.offsetHeight + 8;
+      if (top < menu.scroll) menu.scroll = Math.max(0, top);
+      if (bottom > menu.scroll + ml.clientHeight) menu.scroll = bottom - ml.clientHeight;
+      ml.scrollTop = menu.scroll;
+    }
+    // Arama alanı öğesindeyken köşeler ekranda kalır
+    if (focusedId === 'area') { if (areaEl.style.display === 'none') setRegion(null, true); else clearTimeout(areaTimer), areaTimer = setTimeout(hideArea, 4000); }
   }
   function refreshMenu() {
     luna('stats', SVC + 'stats', {}, function (r) {
       if (r.placement) placement = r.placement;
+      if (r.region) region = r.region;
       if (r.lang && store.get('wizDone')) { target = r.lang; applyDir(); }
       if (r.mode) wiz.hasKey = r.mode === 'own' || wiz.hasKey;
       if (menu.open) renderMenu();
@@ -479,9 +538,9 @@
   function toggleMenu(show) {
     var open = show === undefined ? !menu.open : show;
     if (open && wiz.open) return;
-    menu.open = open; menuEl.style.display = open ? 'block' : 'none';
+    menu.open = open; menuEl.classList.toggle('open', open); if (!open) hideArea();
     clearTimeout(menuCloseTimer);
-    if (open) { menu.i = 0; renderMenu(); refreshMenu(); menuCloseTimer = setTimeout(function () { toggleMenu(false); }, 15000); }   // oyunu kapatmasın
+    if (open) { menu.i = 0; menu.scroll = 0; renderMenu(); refreshMenu(); menuCloseTimer = setTimeout(function () { toggleMenu(false); }, 15000); }   // oyunu kapatmasın
   }
   function menuKey(e) {
     var k = e.keyCode, items = menuFocusable(), it = items[menu.i];
@@ -516,6 +575,7 @@
       showHdmi(port);
     });
   }
+  applyLook();
   autoInput();
   blockScreenSaver();
   // Açılış: sol üstte rozet + kısa tuş ipucu. TV uygulamayı arka planda bekletip yeniden öne getirdiğinde de gösterilir.
@@ -578,10 +638,14 @@
     if (bridges.start) { try { bridges.start.cancel(); } catch (e) {} }   // eski aboneliği kapat (çift bağlantı olmasın)
     luna('start', SVC + 'start', { subscribe: true }, function (r) {
       if (r.returnValue === false) {
+        setLight('yellow');
         status(t('status.reconnect'), 3000);
         resubTimer = setTimeout(subscribe, 1000);
         return;
       }
+      if (r.status === 'pairing' || r.status === 'started') setLight('yellow');
+      if (r.status === 'ready' || r.status === 'trOk' || r.status === 'keySaved' || r.tr) setLight('green');
+      if (r.status === 'nokey' || r.status === 'quota' || r.status === 'trFail' || r.status === 'captureFailed') setLight('red');
       if (r.status === 'pairing') status(t('status.pair'), 0);
       if (r.hasKey !== undefined) wiz.hasKey = !!r.hasKey;
       if (r.status === 'nokey' || (r.status === 'started' && r.hasKey === false && !r.keyless)) openWizard(3, !!store.get('wizDone'));

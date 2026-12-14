@@ -1,35 +1,67 @@
-<p align="center"><img src="docs/img/tos-subs-logo.png" width="128" alt="tos-subs logosu"></p>
+<p align="center">
+  <a href="docs/img/tos-subs-logo.png"><img src="docs/img/tos-subs-logo.png" width="160" alt="tos-subs logosu"></a>
+</p>
 
-# tos-subs
+<p align="center">
+  <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/tolgakurtuluss/tos-subs" alt="Lisans: AGPL-3.0"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/tolgakurtuluss/tos-subs" alt="Son sürüm"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/tolgakurtuluss/tos-subs/total" alt="İndirme"></a>
+</p>
 
-🇬🇧 [English](README.md) · 🇹🇷 Türkçe
+<h1 align="center">tos-subs</h1>
+<p align="center"><b>LG webOS TV'lerde oyun altyazılarını anında çevirir.</b><br><a href="README.md">English</a> · Türkçe</p>
 
-LG webOS TV'de HDMI girişinden (PS5, Xbox, PC vb.) gelen **oyun altyazısını ekrandan okuyup istediğin dile çeviren** ve altyazının üstüne yazan uygulama. Altyazının dili otomatik algılanır; **24 hedef dil** desteklenir. Bilgisayar, kamera ya da capture card gerekmez; her şey televizyonun içinde çalışır.
+> [!NOTE]
+> İki TV'de denendi (webOS 5.6.2 ve webOS 26). Diğer webOS 4 – 25 modelleri hedefleniyor ama henüz doğrulanmadı. Denersen lütfen [TV'ni bildir](../../issues/new?template=tv-compatibility.yml).
 
-> ⚠️ **webOS 4 ile 25 arasındaki sürümler için hazırlanmıştır ve henüz kapsamlı bir şekilde test edilmemiştir.** Eğer cihazınızda denerseniz, lütfen elde ettiğiniz sonucu bir [sorun kaydı (issue)](../../issues) olarak paylaşın.
+> [!IMPORTANT]
+> Kurulum için TV'de **Geliştirici Modu** ve ücretsiz bir **Google Gemini API anahtarı** gerekir. Anahtar yalnızca TV'nde saklanır.
+
+| | | |
+|:-:|:-:|:-:|
+| [<img src="docs/screenshots/ui-menu.jpg" alt="Menü">](docs/screenshots/ui-menu.jpg)<br>Oyun üstünde menü | [<img src="docs/screenshots/ui-search-area.jpg" alt="Arama alanı">](docs/screenshots/ui-search-area.jpg)<br>Arama alanı seçimi | [<img src="docs/screenshots/ui-appearance.jpg" alt="Görünüm">](docs/screenshots/ui-appearance.jpg)<br>Yazı boyutu ve rengi |
+| [<img src="docs/screenshots/ui-welcome.jpg" alt="Karşılama">](docs/screenshots/ui-welcome.jpg)<br>Kurulum sihirbazı | [<img src="docs/screenshots/ui-wizard-language.jpg" alt="Dil">](docs/screenshots/ui-wizard-language.jpg)<br>Çeviri dili | [<img src="docs/screenshots/ui-wizard-key.jpg" alt="Gemini anahtarı">](docs/screenshots/ui-wizard-key.jpg)<br>QR ile anahtar |
+| [<img src="docs/screenshots/ui-wizard-position.jpg" alt="Konum">](docs/screenshots/ui-wizard-position.jpg)<br>Altyazı yeri | [<img src="docs/screenshots/ui-diagnostics.jpg" alt="Tanılama">](docs/screenshots/ui-diagnostics.jpg)<br>Tanılama | [<img src="docs/screenshots/gta5-turkce-altyazi-sari.jpg" alt="Oyunda">](docs/screenshots/gta5-turkce-altyazi-sari.jpg)<br>Oyunda (GTA V, Türkçe) |
+
+## Neden
+
+Birçok konsol oyununda senin dilinde altyazı yok. tos-subs, TV'ye HDMI ile bağlı cihazın (PS5, Xbox, PC) altyazılarını ekrandan okur, çevirir ve görüntünün üstüne yazar. Her şey TV'nin içinde çalışır: bilgisayar, yakalama kartı ya da kamera gerekmez.
+
+Proje, Emrah AYDIN'ın TranslateOS'unun webOS 5 uyarlaması olarak başladı; kendi arayüzü, kurulum akışı ve yayın süreci olan ayrı bir uygulamaya dönüştü.
 
 ## Özellikler
 
-- 🌍 **Her dilden her dile:** altyazının dili otomatik algılanır; Türkçe, İngilizce, İspanyolca, Fransızca, Almanca, İtalyanca, Portekizce, Rusça, Arapça, Japonca, Korece, Çince (Basit/Geleneksel), Hintçe ve daha fazlası (toplam 24) hedef olarak seçilebilir
-- 🗣️ **Arayüz 7 dilde** (TV'nin dilini izler): İngilizce, Türkçe, İspanyolca, Almanca, Fransızca, Portekizce, Rusça; Arapça/İbranice/Farsça çeviriler sağdan sola yazılır
-- 🧭 **Adım adım kurulum sihirbazı:** dil, HDMI girişi, Gemini anahtarı ve çeviri yeri kumandanın yön tuşlarıyla seçilir
-- 🎮 Altyazı okunur, **seçtiğin dile çevrilip** altyazının altına, üstüne ya da yerine yazılır
-- 🧠 Altyazı bölgesi Google Gemini'ye gider; tek istekte hem okur hem çevirir
-- 💾 Çevrilen cümleler (dil başına ayrı) TV'de saklanır; aynı cümle hep aynı çeviriyle çıkar
-- 🎭 Konuşmacı adı açıksa çeviri de adıyla gelir
-- 📺 Kumandayla menü: çeviri yeri, HDMI girişi, anahtar, sihirbaz, çıkış
-- 💬 Anlaşılır hata mesajları (kredi bitti, anahtar geçersiz, sınır doldu…) ve API'yi yormayan akıllı yeniden deneme molaları
-- 📊 **Tanılama ekranı** (menü): gecikme, istek sayısı, önbellek payı, bellek, otomatik yeniden başlatma; hepsi yerel ([docs/PERFORMANCE.md](docs/PERFORMANCE.md))
-- 🔒 Başka bir sunucuya veri göndermez; yalnızca altyazı bölgesinin küçük görüntüsü **senin anahtarınla** Google'a gider
+- **Her dilden her dile:** altyazının dili algılanır; **24 dilden** birine çevrilir. Arapça, İbranice ve Farsça sağdan sola yazılır.
+- **7 dilde arayüz**, TV'nin dilini izler: İngilizce, Türkçe, İspanyolca, Almanca, Fransızca, Portekizce, Rusça.
+- **Kumandayla kurulum sihirbazı:** dil, HDMI girişi, Gemini anahtarı (telefonla QR okut), altyazı yeri.
+- **Üç konum:** en altta, orijinalin üstünde ya da üzerine.
+- **Arama alanı:** Standart, Geniş, Yüksek ya da Alt yarı; mavi köşeler altyazının nerede arandığını gösterir.
+- **Görünüm:** yazı boyutu ve rengi, isteğe bağlı durum ışığı (yeşil çeviriyor, sarı bağlanıyor, kırmızı sorun var).
+- **Çeviri hafızası:** tekrar eden cümleler anında aynı çeviriyle gelir (dil başına, TV'de saklanır). Konuşmacı adları korunur.
+- **Tanılama ekranı:** gecikme (ort. / p95), Gemini süresi, önbellek payı, bellek, otomatik yeniden başlatmalar. Bkz. [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- **Gizlilik:** telemetri ve üçüncü taraf sunucu yok. Google'a yalnızca altyazı şeridinin küçük bir görüntüsü, senin anahtarınla gider.
+
+## Desteklenen TV'ler
+
+| TV | Durum |
+|---|---|
+| LG 55QNED7EB3C, webOS 26 (11.2.0) | Çalışıyor |
+| LG 50UN73006LA, webOS 5 (5.6.2) | Çalışıyor |
+| Diğer LG webOS TV'ler, 4.x – 25 | Hedefleniyor, rapor bekleniyor |
 
 ## Kurulum
 
-Ayrıntılı rehber: **[docs/KURULUM.md](docs/KURULUM.md)**
+### Gerekenler
 
-Kısaca:
-1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresinden ücretsiz **Gemini anahtarı** al.
-2. TV'de **Developer Mode**'u ve **Key Server**'ı aç.
-3. [Releases](../../releases/latest) sayfasından `.ipk` dosyasını indirip kur:
+- **Geliştirici Modu** ve **Key Server** açık bir LG webOS TV
+- Node.js ve [webOS CLI](https://www.npmjs.com/package/@webos-tools/cli) kurulu bir bilgisayar (yalnızca kurulum için)
+- [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresinden ücretsiz Gemini anahtarı
+
+### Hızlı başlangıç
+
+1. [Son sürümden](../../releases/latest) `com.tossubs.app_<sürüm>_all.ipk` dosyasını indir.
+2. Kur:
    ```bash
    npm install -g @webos-tools/cli
    ares-setup-device --add tv --info "{'host':'TV_IP_ADRESI','port':'9922','username':'prisoner'}"
@@ -37,57 +69,64 @@ Kısaca:
    ares-install --device tv com.tossubs.app_<sürüm>_all.ipk
    ares-launch  --device tv com.tossubs.app
    ```
-4. TV'de uygulama açılınca sihirbazı izle: çeviri dilini seç, HDMI girişini seç, anahtarı QR kodla telefondan gir.
+3. TV'deki sihirbazı izle. Ayrıntılı rehber: [docs/KURULUM.md](docs/KURULUM.md).
 
-### TranslateOS'tan (≤ 0.5.x) yükseltme
+Güncellemede anahtar ve ayarlar korunur. TranslateOS'tan (≤ 0.5.x) geliyorsan ayarlar ilk açılışta aktarılır: [docs/MIGRATION.md](docs/MIGRATION.md).
 
-0.6.0'dan itibaren uygulamanın yeni bir kimliği var (`com.tossubs.app`); bu yüzden eski `com.translateos.app`'in **yerine geçmez, yanına kurulur**. İlk açılışta **ayarların otomatik aktarılır** (Gemini anahtarı, diller, altyazı yeri, çeviri hafızası, TV eşleşmesi); yeniden kurulum yapmazsın. Sonra eski uygulamayı kaldırabilirsin. Ayrıntı: [docs/MIGRATION.md](docs/MIGRATION.md).
-
-## Kumanda
+### Kumanda
 
 | Tuş | İşlev |
 |---|---|
 | **OK** / Yeşil | Menü |
 | ◀ ▶ ▲ ▼ | Gezin / değiştir |
-| **Sarı** | Çeviri yerini değiştir |
+| **Sarı** | Altyazı yerini değiştir |
 | **Mavi** | Gemini anahtarı |
-
 | **1–4** | HDMI girişi |
-| **Geri** | Önceki adım / menüyü kapat / çıkış |
+| **Geri** | Önceki adım / menüyü kapat / çık |
 
-## Kaynaktan .ipk üretme
-
-Node.js 14–16 ve webOS CLI kurulu bir makinede:
+### Kaynaktan derleme
 
 ```bash
 git clone https://github.com/tolgakurtuluss/tos-subs.git
 cd tos-subs
 npm install
-sh tools/build-release.sh        # anahtarsız paket → dist/release/*.ipk
+npm run check && npm test
+sh tools/build-release.sh        # → dist/release/com.tossubs.app_<sürüm>_all.ipk
 ```
 
-Betik kişisel/geliştirme dosyalarını pakete koymaz ve pakette API anahtarı kalıp kalmadığını denetler. Servis **Node.js 8.12** üzerinde çalışır; servis koduna modern sözdizimi (`??`, `?.`, `\p{…}`, `catch {}` vb.) eklenmemelidir. webOS 5 uyumluluk notları: [docs/WEBOS-5-uyumluluk.md](docs/WEBOS-5-uyumluluk.md).
-
-Hata ayıklama: TV'de servis günlüğü `/tmp/tos-subs.log` dosyasındadır. Sürüm geçmişi: [CHANGELOG.md](CHANGELOG.md).
-
-## Desteklenen TV'ler
-
-| TV | webOS | Durum |
-|---|---|---|
-| LG 55QNED7EB3C | webOS 26 (11.2.0) | ✅ Çalışıyor |
-| LG 50UN73006LA | webOS 5 (5.6.2) | ✅ Çalışıyor |
-| Other LG webOS TVs | 4.x – 25 | 🟡 Hedeflendi, testler bekleniyor |
-
-TV'ni [buradan bildirebilirsin](../../issues/new?template=tv-uyumluluk.yml).
+Derleme kişisel ve geliştirme dosyalarını dışarıda bırakır; pakette API anahtarı bulursa durur.
 
 ## Katkı
 
-Hata/öneri için [issue aç](../../issues); kod katkısı için [CONTRIBUTING.md](CONTRIBUTING.md). **Arayüze yeni dil eklemek** için `app/i18n.js` dosyasında bir blok çevirmen yeterli.
+Hata, TV raporu ve fikirler için [issue aç](../../issues). Kod için: [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md).
+
+- **Arayüz dili:** `app/i18n.js` içinde bir bloğu çevir; `npm run check` eksik anahtarları listeler.
+- **TV raporu:** *TV compatibility* şablonunu kullan, mümkünse Tanılama ekranındaki sayıları ekle.
+
+## Geliştirme
+
+- `app/` TV uygulamasıdır (webOS 5'te Chromium 68: `oklch`, flex `gap`, `:is()` yok; `npm run check` bunu denetler).
+- `service/` Node.js servisidir (webOS 5'te **Node.js 8.12**: yalnızca ES2017). `index.js` yakala → algıla → çevir döngüsü, `regions.js` arama alanları, `setup-server.js` telefon anahtar sayfası, `perf.js` ölçümler ve yeniden deneme beklemeleri.
+- `npm test` TV olmadan çalışır (112 kontrol); CI bunu Node.js 20 ve 8.12'de çalıştırır.
+- Simgeler: `tools/gen-icons.js` içine ad ekle, `npm run icons`. Logo kaynağı: `docs/img/tos-subs-logo.svg`.
+- TV'de hata ayıklama: servis günlüğü `/tmp/tos-subs.log`.
+
+## Yayın süreci
+
+1. `app/appinfo.json`, `package.json` ve `service/package.json` içindeki `version` değerini artır.
+2. `CHANGELOG.md` (`## <sürüm>`) ve `RELEASE_NOTES.md` (`v<sürüm>`) içine yaz; yoksa `npm run check` hata verir.
+3. `main`'e birleştir. CI `.ipk`'yi derler, `v<sürüm>` etiketini oluşturur ve sürümü `SHA256SUMS.txt` ile yayınlar. Sürüm artırılmadan yapılan birleştirme yalnızca derleme çıktısı üretir.
+
+## Teşekkürler
+
+- tos-subs'ın temel aldığı TranslateOS, Emrah AYDIN.
+- [Inter](https://rsms.me/inter/) yazı tipi (SIL OFL 1.1, `app/fonts/OFL.txt`) ve [Lucide](https://lucide.dev) simgeleri (ISC).
+- [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, eşleşme bildirimi), Google Gemini API.
+
+## Sorumluluk reddi
+
+tos-subs bağımsız bir projedir; LG Electronics, Google, Sony Interactive Entertainment, Microsoft, Rockstar Games ya da Take-Two ile bağlantısı yoktur. Tüm markalar sahiplerine aittir. Çeviri kalitesi Gemini'ye bağlıdır; küfürler orijinaldeki şiddetiyle çevrilir.
 
 ## Lisans
 
-[GNU AGPL v3.0](LICENSE). Bu proje, Emrah AYDIN'ın (Copyright © 2026) AGPL-3.0 ile yayımladığı TranslateOS'tan türetilmiş, değiştirilmiş bir sürümdür; telif bildirimi lisans gereği korunur. Değiştirilmiş sürümü dağıtan ya da servis olarak sunan herkes kaynak kodunu aynı lisansla açmalıdır.
-
-Üçüncü taraf: [Inter](https://rsms.me/inter/) yazı tipi (SIL OFL 1.1, `app/fonts/OFL.txt`), [Lucide](https://lucide.dev) simgeleri (ISC), [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, eşleşme bildirimi), Google Gemini API.
-
-tos-subs bağımsız bir projedir; Rockstar Games, Take-Two, Sony Interactive Entertainment veya LG Electronics ile bağlantısı yoktur. Tüm ticari markalar ilgili sahiplerine aittir.
+[GNU AGPL v3.0](LICENSE). tos-subs, Emrah AYDIN'ın TranslateOS'unun (Telif © 2026) AGPL-3.0 ile yayınlanmış değiştirilmiş bir sürümüdür; telif bildirimi lisansın gerektirdiği gibi korunur. Değiştirilmiş bir sürümü dağıtan ya da hizmet olarak sunan herkes kaynak kodunu aynı lisansla yayınlamalıdır.

@@ -75,5 +75,15 @@ var si = idx.indexOf('var LANGS = {'), svcCodes = [];
 idx.slice(si, idx.indexOf('};', si)).replace(/(?:^|[ ,{])'?([a-z]{2}(?:-[A-Z]{2})?)'?: \[/g, function (a, c) { svcCodes.push(c); });
 eq('dil listeleri (uygulama ↔ servis)', appCodes.sort().join(','), svcCodes.sort().join(','));
 
+// 5) Sürüm notları: yayınlanacak sürüm RELEASE_NOTES.md ve CHANGELOG.md'de anlatılmış olmalı (CI bu sürümü otomatik yayınlar)
+if (read('RELEASE_NOTES.md').indexOf('v' + appinfo.version) < 0) fail('RELEASE_NOTES.md: v' + appinfo.version + ' için not yok');
+if (read('CHANGELOG.md').indexOf('## ' + appinfo.version) < 0) fail('CHANGELOG.md: "## ' + appinfo.version + '" bölümü yok');
+// 6) Test dosyası da TV'deki Node 8 ile çalışır (CI'da node8 işi)
+try { acorn.parse(read('tools/test.js'), { ecmaVersion: 2017, allowHashBang: true }); } catch (e) { fail('tools/test.js: ES2017 söz dizimi hatası: ' + e.message); }
+['service/regions.js', 'service/setup-server.js'].forEach(function (p) {
+  if (!fs.existsSync(path.join(root, p))) return;
+  try { acorn.parse(read(p), { ecmaVersion: 2017 }); } catch (e) { fail(p + ': ES2017 söz dizimi hatası: ' + e.message); }
+});
+
 if (errors.length) { console.error('✗ ' + errors.length + ' sorun:\n  - ' + errors.join('\n  - ')); process.exit(1); }
 console.log('✓ kimlik, söz dizimi (ES2017), çeviriler ve dil listeleri tutarlı (sürüm ' + appinfo.version + ', ' + appCodes.length + ' dil, ' + Object.keys(win.I18N).length + ' arayüz dili)');

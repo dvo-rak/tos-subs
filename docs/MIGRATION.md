@@ -21,7 +21,7 @@ The interface language and the "wizard done" flag live in the app's browser stor
 
 ## Step by step
 
-1. Install the new package: `ares-install --device tv com.tossubs.app_0.6.0_all.ipk`
+1. Install the new package: `ares-install --device tv com.tossubs.app_<version>_all.ipk`
 2. Launch `tos-subs` once from the TV (or `ares-launch --device tv com.tossubs.app`). It imports your settings.
 3. Check that translation works.
 4. Remove the old app: `ares-install --device tv --remove com.translateos.app`
@@ -56,7 +56,7 @@ tos-subs 0.6.0'ın yeni bir uygulama kimliği var: `com.tossubs.app`. webOS bunu
 **Otomatik aktarılanlar:** ayarlar (Gemini anahtarı, hedef dil, altyazı yeri), çeviri hafızası, parmak izi dosyaları ve TV eşleşme anahtarı. Dosyalar **kopyalanır**, eskiler değiştirilmez. Aktarım yalnızca yeni serviste henüz `settings.json` yokken, tek sefer çalışır; ayar bulunursa kurulum sihirbazı atlanır.
 
 **Adımlar:**
-1. `ares-install --device tv com.tossubs.app_0.6.0_all.ipk`
+1. `ares-install --device tv com.tossubs.app_<version>_all.ipk`
 2. TV'den tos-subs'ı bir kez aç (ayarlar aktarılır) ve çevirinin çalıştığını kontrol et.
 3. Eski uygulamayı kaldır: `ares-install --device tv --remove com.translateos.app`
 
