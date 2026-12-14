@@ -1,20 +1,25 @@
-## tos-subs v0.7.0 — performance and resilience
+## tos-subs v0.8.0 — customization and a new look
 
-**File:** `com.tossubs.app_0.7.0_all.ipk` (keyless package, no personal files; SHA-256 in `SHA256SUMS.txt`)
+**File:** `com.tossubs.app_0.8.0_all.ipk` (no API keys or personal files inside; SHA-256 in `SHA256SUMS.txt`)
 
 ```bash
-ares-install --device tv com.tossubs.app_0.7.0_all.ipk
+ares-install --device tv com.tossubs.app_0.8.0_all.ipk
 ares-launch  --device tv com.tossubs.app
 ```
 
-Upgrading from 0.6.x needs nothing special: same app ID, settings stay.
+Upgrading from 0.6.x / 0.7.x needs nothing special: same app ID, your key and settings stay.
 
 ### New
-- **Diagnostics screen** (menu › Diagnostics): delay (avg / p95), Gemini time, requests, share answered without Gemini, frames skipped, capture/analysis time, memory (now / peak), uptime, auto-restarts, last error.
-- **Smart retry pauses:** exponential for network trouble, 15 s for rate limits, 60 s for key/credit errors (no more one request per frame when credit is used up or the network is down).
-- **Bounded memory:** caps for saved sentences and caches; per-request bookkeeping no longer grows during long sessions; cache shedding above 200 MB.
-- **Pipeline watchdog:** restarts capture and the main loop if it stalls for 30 s.
-- `npm test` (76 checks, no TV needed) runs in CI and in the build script; `docs/PERFORMANCE.md` explains the pipeline and the numbers.
+- **Redesigned interface:** new logo, menu, setup wizard, diagnostics and phone page (Inter font and Lucide icons are bundled, so it works offline and on webOS 5).
+- **Search area** (menu › Appearance): Standard, Wide, Higher or Lower half. Blue corners show the area while you choose. Try *Wide* or *Higher* if a game's subtitles are not picked up.
+- **Text size and colour** for the translation, with a live sample.
+- **Status light** in the top-left corner: green translating, yellow connecting, red needs attention. You can turn it off.
+- **Safer phone setup page:** a longer one-time code, lock-out after repeated wrong codes, and the page closes 30 s after the key is saved.
 
-### Notes
-The Diagnostics numbers are measured on your TV; please share them (or the `perf:` lines in `/tmp/tos-subs.log`) in an issue if something looks off. Frame comparison, caches and stale-reply protection already existed; 0.7.0 makes them measurable and adds the safety nets above.
+### Removed
+- Shared server, keyless mode and the anonymous compatibility report inherited from TranslateOS. They were off by default; the TV now only talks to Google Gemini with your own key.
+
+### Fixed
+- The start badge still showed the old name; keys 1–4 during the setup wizard updated the wrong step; some texts were not translated.
+
+Full list: [CHANGELOG.md](CHANGELOG.md).

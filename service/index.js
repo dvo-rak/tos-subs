@@ -5,10 +5,10 @@ var Service = require('webos-service');
 var fs = require('fs');
 var path = require('path');
 var https = require('https');
-var URLCtor = require('url').URL;
 var WebSocket = require('ws');
 var jpeg = require('jpeg-js');
-var perf = require('./perf.js');   // ölçüm, geri çekilme, bellek sınırı yardımcıları (TV'den bağımsız sınanır)
+var perf = require('./perf.js');
+var REGIONS = require('./regions.js');   // altyazı arama alanı profilleri (0.8.0)   // ölçüm, geri çekilme, bellek sınırı yardımcıları (TV'den bağımsız sınanır)
 var PERF = perf.create(), BACKOFF = perf.createBackoff();
 
 var service = new Service('com.tossubs.app.service');
@@ -47,7 +47,7 @@ function copyIfMissing(from, to) {
   try {
     if (!fs.existsSync(path.join(__dirname, 'settings.json')) && fs.existsSync(LEGACY_SERVICE_DIR)) {
       fs.readdirSync(LEGACY_SERVICE_DIR).forEach(function (name) {
-        if (/^(settings|memory|fp|shared)(\.[A-Za-z-]+)?\.json$/.test(name) && copyIfMissing(path.join(LEGACY_SERVICE_DIR, name), path.join(__dirname, name))) n++;
+        if (/^(settings|memory|fp)(\.[A-Za-z-]+)?\.json$/.test(name) && copyIfMissing(path.join(LEGACY_SERVICE_DIR, name), path.join(__dirname, name))) n++;
       });
       if (n) MIGRATED_FROM = 'com.translateos.app';
     }
@@ -82,8 +82,9 @@ var PLACEMENTS = ['bottom', 'above', 'cover'];
 var placement = PLACEMENTS.indexOf(SETTINGS.placement || CONFIG.placement) >= 0 ? (SETTINGS.placement || CONFIG.placement) : 'bottom';
 
 // Altyazı bölgesi (kare oranı). Türkçe kutumuz bunun ÜSTÜNDE durur, bu yüzden bu bölgeye girmez.
-var EN_REGION_BOTTOM = { x0: 0.12, x1: 0.88, y0: 0.80, y1: 0.945 };   // "En altta": en alttaki görev yazısı ve bizim kutu okunmaz
-var EN_REGION = { x0: 0.12, x1: 0.88, y0: 0.84, y1: 1.0 };   // GTA 6: iki konuşmacılı altyazının üst satırı ~%86'da başlar   // üstü: iki satırlık altyazının başı (~%88,8); Türkçe kutu bunun hemen üstünde durur
+// 0.8.0: alan artık profile bağlı (service/regions.js); 'standard' eski değerlerle aynı.
+var regionId = REGIONS.valid(SETTINGS.region) ? SETTINGS.region : 'standard';
+var EN_REGION = REGIONS.regionFor(regionId, 'above');
 
 var subscribers = [];
 var running = false;
@@ -335,7 +336,7 @@ function decodeJpeg(buf) {
 // --- Bölge, imza, kırpma ---
 // Türkçe kutu İngilizcenin ÜSTÜNE %90 koyulukla çizilir. Göze siyah görünür; ekran görüntüsünde altındaki İngilizce
 // çok soluk kalır. Kutunun içindeki pikseller 10 kat parlatılarak İngilizce yine okunur, parlak Türkçe yazı yok sayılır.
-var BOX_ALPHA = 0.9, BOX_GAIN = 1 / (1 - BOX_ALPHA), OWN_TEXT_LUM = 110;
+var BOX_ALPHA = 0.9, OWN_TEXT_LUM = 110;
 function regionBox(img, R) {
   var x0 = Math.round(img.width * R.x0), x1 = Math.round(img.width * R.x1);
   var y0 = Math.round(img.height * R.y0), y1 = Math.round(img.height * R.y1);
@@ -345,35 +346,6 @@ function lum(d, i) { return (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10; }
 function lumOf(c) { return (c[0] * 3 + c[1] * 6 + c[2]) / 10; }
 // Kutu altındaki gerçek renk: gözlenen = alfa·kutu + (1−alfa)·oyun  →  oyun = (gözlenen − alfa·kutu) / (1−alfa)
 function unmix(v, boxC, sp) { return Math.max(0, Math.min(255, (v - sp.alpha * boxC) * sp.gain)); }
-function neighborOffsets(rowBytes) { return [-8, 8, -2 * rowBytes, 2 * rowBytes, -8 + 2 * rowBytes, 8 - 2 * rowBytes]; }
-function farOffsets(rowBytes) {
-  var o = [];
-  for (var dy = -3; dy <= 3; dy += 1) for (var dx = -3; dx <= 3; dx += 1) if (dx || dy) o.push(dy * rowBytes + dx * 4);
-  return o;
-}
-// Kutu dışında: beyaz, renksiz ve yakınında belirgin koyu kenar (altyazı gölgesi) olan piksel.
-function isTextPixel(d, i, off) {
-  var r = d[i], g = d[i + 1], b = d[i + 2];
-  var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-  if (!(mn > 175 && mx - mn < 45)) return false;
-  var L = lum(d, i);
-  for (var k = 0; k < off.length; k++) { var j = i + off[k]; if (j >= 0 && j < d.length && lum(d, j) < L - 115) return true; }
-  return false;
-}
-// Kutu içinde: parlak piksel bizim Türkçe yazımızdır (yok say); soluk olanlar 10 kat parlatılıp aynı ölçüye vurulur.
-function isTextPixelShaded(d, i, off, far) {
-  var L = lum(d, i);
-  if (L > OWN_TEXT_LUM) return false;
-  // Bizim Türkçe harflerin kenar yumuşatması da soluk görünür: parlak bir pikselin 3 px yakınındaysa İngilizce sayma.
-  for (var q = 0; q < far.length; q++) { var jj = i + far[q]; if (jj >= 0 && jj < d.length && lum(d, jj) > OWN_TEXT_LUM * 0.8) return false; }
-  var A = L * BOX_GAIN;
-  if (A < 175) return false;
-  for (var k = 0; k < off.length; k++) {
-    var j = i + off[k];
-    if (j >= 0 && j < d.length) { var Lj = lum(d, j); if (Lj <= OWN_TEXT_LUM && Lj * BOX_GAIN < A - 115) return true; }
-  }
-  return false;
-}
 function shadePx(img, sh) {
   if (!sh) return null;
   var alpha = sh.alpha || BOX_ALPHA;
@@ -532,7 +504,7 @@ function sigDiff(a, b) {
   }
   return s ? d / s : 0;
 }
-var CHANGED = 0.2, SAME = 0.12, STILL_SAME = 0.35;
+var CHANGED = 0.2, SAME = 0.12;
 // Kutuyu önceden açmak için yeterince "altyazı gibi" mi: yoğun, ortalanmış, satır yüksekliğinde.
 function looksLikeSubtitle(sig) {
   var b = sig.bbox; if (!b || sig.density < 0.0008) return false;   // GTA 6'nın küçük yazısında "No." gibi kısa satırlar da geçsin
@@ -727,37 +699,9 @@ function looksTurkish(t, en) {
 
 // Kalıcı bağlantı: her istekte yeniden TLS el sıkışması yapılmasın (TV işlemcisinde pahalı).
 var geminiAgent = new https.Agent({ keepAlive: true, keepAliveMsecs: 10000, maxSockets: 4 });
-var proxyAgent = new https.Agent({ keepAlive: true, keepAliveMsecs: 10000, maxSockets: 4 });
-// Anahtarsız mod: TV'nin kendi Gemini anahtarı yoksa istekler ortak sunucudan geçer (sunucunun anahtarıyla).
-var keylessReady = false, quotaUntil = 0;
-function canTranslate() { return !!CONFIG.geminiKey || keylessReady; }
-function geminiTarget(p) {
-  if (CONFIG.geminiKey) return { host: 'generativelanguage.googleapis.com', path: p, agent: geminiAgent, headers: { 'x-goog-api-key': CONFIG.geminiKey } };
-  return { host: new URLCtor(SHARED_URL).hostname, agent: proxyAgent,
-    path: p.replace('/v1beta/models/', '/v1/gemini/').replace('?alt=sse', ''),
-    headers: { 'x-device': SETTINGS.device || '', 'x-token': SETTINGS.deviceToken || '' } };
-}
-// Sunucu "kota doldu" (429) ya da "kimlik geçersiz" (401) derse
-function proxyStatus(status, text) {
-  if (CONFIG.geminiKey) return;
-  if (status === 429 && /quota/.test(text || '')) {
-    var global = /global/.test(text || '');
-    if (Date.now() > quotaUntil) { log('Ortak çeviri kotası doldu (' + (global ? 'herkes' : 'bu TV') + ')'); emit({ status: 'quota', scope: global ? 'global' : 'device' }); }
-    quotaUntil = Date.now() + 15 * 60000;
-  }
-  if (status === 401) { keylessReady = false; delete SETTINGS.device; delete SETTINGS.deviceToken; saveSettings(); setupKeyless().catch(function () {}); }
-}
-async function setupKeyless() {
-  if (CONFIG.geminiKey) return true;
-  if (!SHARED_URL) { keylessReady = false; return false; }
-  var ok = await sharedRegister();
-  if (ok) {
-    var r = await sharedReq('GET', '/v1/stats');
-    keylessReady = !!(r.json && r.json.keyless);
-  }
-  log(keylessReady ? 'Anahtarsız mod: çeviri ortak sunucudan' : 'Anahtarsız mod kullanılamıyor');
-  return keylessReady;
-}
+var quotaUntil = 0;   // eski ortak sunucu kotası için kullanılıyordu; Google'ın 429'unu artık BACKOFF yönetir (0 = bekleme yok)
+function canTranslate() { return !!CONFIG.geminiKey; }
+function geminiTarget(p) { return { host: 'generativelanguage.googleapis.com', path: p, agent: geminiAgent, headers: { 'x-goog-api-key': CONFIG.geminiKey } }; }
 function httpsJson(method, pathName, body) {
   return new Promise(function (resolve, reject) {
     var data = body ? Buffer.from(JSON.stringify(body)) : null;
@@ -767,7 +711,7 @@ function httpsJson(method, pathName, body) {
       function (res) {
         var chunks = [];
         res.on('data', function (c) { chunks.push(c); });
-        res.on('end', function () { var t = Buffer.concat(chunks).toString('utf8'); proxyStatus(res.statusCode, t); resolve({ status: res.statusCode, text: t, reused: req.reusedSocket }); });
+        res.on('end', function () { var t = Buffer.concat(chunks).toString('utf8'); resolve({ status: res.statusCode, text: t, reused: req.reusedSocket }); });
       });
     req.on('error', reject);
     req.setTimeout(8000, function () { req.destroy(new Error('Gemini zaman aşımı')); });
@@ -831,7 +775,7 @@ function geminiStream(body, thinking, onText) {
           });
         }
       });
-      res.on('end', function () { if (res.statusCode !== 200) proxyStatus(res.statusCode, raw); resolve({ status: res.statusCode, text: res.statusCode === 200 ? full : raw, reused: req.reusedSocket }); });
+      res.on('end', function () { resolve({ status: res.statusCode, text: res.statusCode === 200 ? full : raw, reused: req.reusedSocket }); });
     });
     req.on('error', reject);
     req.setTimeout(8000, function () { req.destroy(new Error('Gemini zaman aşımı')); });
@@ -902,64 +846,20 @@ function raceTranslate(jpg, onEarly) {
   });
 }
 
-// Wi-Fi takılmalarına karşı: istek 1,3 sn'de dönmezse aynısı bir kez daha gönderilir, önce dönen kullanılır.
-function hedgedTranslate(jpg) {
-  return new Promise(function (resolve, reject) {
-    var done = false, failures = 0, started = 1, hedge = null;
-    function ok(r) { if (!done) { done = true; clearTimeout(hedge); resolve(r); } }
-    function bad(e) { failures++; if (!done && failures >= started) { done = true; clearTimeout(hedge); reject(e); } }
-    readAndTranslate(jpg).then(ok, bad);
-    hedge = setTimeout(function () {
-      if (done) return;
-      started++; stats.hedges = (stats.hedges || 0) + 1;
-      readAndTranslate(jpg).then(function (r) { r.hedged = true; ok(r); }, bad);
-    }, 1300);
-  });
-}
 
 // Bağlantıyı sıcak tut: boşta kalınca ücretsiz bir model bilgisi isteği.
 var lastGemini = 0;
 setInterval(function () {
   if (!running || !canTranslate() || Date.now() - lastGemini < 8000) return;
   lastGemini = Date.now();
-  if (CONFIG.geminiKey) httpsJson('GET', '/v1beta/models/' + MODEL).catch(function () {});
-  else sharedReq('GET', '/').catch(function () {});   // anahtarsız: sunucu bağlantısını sıcak tut (kota harcamaz)
+  httpsJson('GET', '/v1beta/models/' + MODEL).catch(function () {});
 }, 4000);
-
-// Kıyas: config.bench = ["model1", ...] ise açılışta örnek kareyle her modeli 3 kez dener.
-async function bench() {
-  var sample; try { sample = fs.readFileSync(path.join(__dirname, 'bench.jpg')); } catch (e) { return; }
-  var models = CONFIG.bench || [];
-  for (var i = 0; i < models.length; i++) {
-    var times = [], last = null;
-    for (var k = 0; k < 3; k++) {
-      try { var r = await readAndTranslate(sample, models[i]); times.push(r.ms + (r.reused ? '' : '*')); last = r.tr; }
-      catch (e) { times.push('HATA ' + e.message.slice(0, 60)); }
-    }
-    log('KIYAS ' + models[i] + ': ' + times.join(' / ') + ' ms  → ' + last);
-  }
-}
 
 // --- Ana döngü ---
 // Görüntü sürekli alınır. Altyazı bölgesi değişince hemen Gemini'ye gider (sonucu beklemeden yakalama sürer).
 // Daha yeni bir istek varken gelen eski sonuç gösterilmez. Gösterilen Türkçe, İngilizce kalkınca/değişince hemen kalkar.
 var sigCache = [];    // [{sig, out, at}] — benzer görüntü → aynı sonuç (API'ye tekrar gitmez). Boş sonuç en fazla 6 sn geçerli.
 var recent = [];      // [{sig, out, at}] son 6 sn'deki sonuçlar: aynı yerde, benzer şekildeki yazı = aynı cümle
-function iou(a, b) {
-  if (!a || !b) return 0;
-  var ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-  var inter = ix * iy, uni = (a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - inter;
-  return uni > 0 ? inter / uni : 0;
-}
-function recentHit(sig) {
-  var now = Date.now();
-  recent = recent.filter(function (r) { return now - r.at < 6000; });
-  for (var i = 0; i < recent.length; i++) {
-    var r = recent[i];
-    if (r.out.tr && iou(sig.bbox, r.sig.bbox) > 0.85 && sigDiff(sig, r.sig) < 0.35) return r.out;
-  }
-  return null;
-}
 var cacheByEn = {};    // aynı İngilizce cümle → aynı çeviri (kalıcı: memory.json)
 
 // --- Parmak izi hafızası: yazının şekli → İngilizce cümle (kalıcı: fp.json) ---
@@ -1000,30 +900,22 @@ function applyLanguage(code) {
 loadLangStores(LANG);
 function fpLookup(fp, need) {
   if (!fp) return null;
-  var best = null, bestV = 0, bestShared = false;
-  // Önce bu TV'nin kendi şekilleri, sonra herkesin ortak şekilleri (aynı oyun, aynı 960x540 kare: şekil TV'den TV'ye aynı)
-  (LANG === 'tr' ? [fpStore, sharedFps] : [fpStore]).forEach(function (store, si) {
+  var best = null, bestV = 0;
+  [fpStore].forEach(function (store) {
     for (var i = 0; i < store.length; i++) {
       var e = store[i], tol = need > FP_MATCH ? 2 : 5; if (Math.abs(e.w - fp.w) > tol || Math.abs(e.h - fp.h) > tol) continue;
-      var v = fpSim(fp, e); if (v > bestV) { bestV = v; best = e; bestShared = si === 1; }
+      var v = fpSim(fp, e); if (v > bestV) { bestV = v; best = e; }
     }
   });
   if (!best || bestV < (need || FP_MATCH)) return null;
   var tr = memLookup(normEn(best.en));
-  return tr ? { en: best.en, tr: tr, sim: bestV, shared: bestShared } : null;
+  return tr ? { en: best.en, tr: tr, sim: bestV } : null;
 }
 function fpRemember(fp, en) {
   if (!fp || !en) return;
   for (var i = 0; i < fpStore.length; i++) if (fpStore[i].en === en && fpSim(fp, fpStore[i]) > 0.95) return;   // zaten var
   fpStore.push({ w: fp.w, h: fp.h, bits: fp.bits, en: en }); if (fpStore.length > 5000) fpStore.shift();
   fpDirty = true;
-  // Ortak şekil hafızasına da gönder (cümleyle birlikte; cümle havuzda zaten varsa sadece şekli eklenir)
-  if (!sharedOn() || fp.w < 0.3 * 960) return;   // kısa satırın şekli yanıltıcı: paylaşma
-  var k = normEn(en), fpx = { w: fp.w, h: fp.h, b: packBits(fp.bits) };
-  for (var j = 0; j < sharedQueue.length; j++) if (normEn(sharedQueue[j].en) === k) { sharedQueue[j].fp = fpx; return; }
-  if (sharedFpKeys[k]) return;
-  var tr = cacheByEn[k] || sharedByEn[k];
-  if (tr && sharedQueue.length < 500) sharedQueue.push({ en: en, tr: tr, fp: fpx });
 }
 setInterval(function () {
   if (!fpDirty || !FP_FILE) return; fpDirty = false;
@@ -1049,134 +941,10 @@ function remember(en, tr) {
   if (badPair(en, tr)) return;
   if (cacheByEn[k] === tr) return;
   cacheByEn[k] = tr; memoryDirty = true;
-  if (!sharedByEn[k]) sharedAdd(en, tr);
 }
-// Önce bu TV'nin kendi hafızası (tutarlılık), sonra herkesin ortak hafızası
-function memLookup(k) { return (k && (cacheByEn[k] || (LANG === 'tr' ? sharedByEn[k] : null))) || null; }
+function memLookup(k) { return (k && cacheByEn[k]) || null; }
 
-// --- Ortak hafıza (isteğe bağlı sunucu) ---
-// TV açılışta ortak hafızayı bir kez indirir, sonra yarım saatte bir sadece yenileri alır; bilinen cümleler
-// yine TV'nin içinden anında bulunur. Yeni çeviriler 30 sn'de bir toplu gönderilir. Sunucuya resim gitmez,
-// sadece İngilizce cümle ve Türkçesi. Kapatmak için settings.json: { "share": false }
-var SHARED_URL = CONFIG.sharedServer || '';   // ortak çeviri hafızası/anahtarsız mod: yalnızca config.local.json'da sharedServer verilirse açılır
-var sharedByEn = {}, sharedSince = 0, sharedQueue = [], sharedBusy = false, sharedLastSync = 0;
-var sharedFps = [], sharedFpKeys = {}, sharedFpRaw = [];
-var sharedSeeded = false;
-// Bir kerelik: bu TV'de biriken şekilleri (cümlesi bilinen, uzun satır) ortak havuza gönder; 30 sn'de bir 50'şer gider
-function seedSharedFps() {
-  if (!sharedOn()) return;
-  var n = 0;
-  for (var i = fpStore.length - 1; i >= 0 && sharedQueue.length < 480; i--) {
-    var e = fpStore[i], k = normEn(e.en), tr = cacheByEn[k] || sharedByEn[k];
-    if (!tr || sharedFpKeys[k] || e.w < 0.3 * 960) continue;
-    sharedFpKeys[k] = 1;   // tekrar kuyruğa girmesin
-    sharedQueue.push({ en: e.en, tr: tr, fp: { w: e.w, h: e.h, b: packBits(e.bits) } }); n++;
-  }
-  if (n) log('Ortak şekil hafızasına gönderilmek üzere ' + n + ' şekil sıraya alındı');
-}   // ortak şekil hafızası: [{ w, h, bits, en }]
-function addSharedFps(list) {
-  var n = 0, seen = {};
-  sharedFpRaw.forEach(function (r) { seen[r[0] + '|' + r[1] + '|' + r[2]] = 1; });
-  (list || []).forEach(function (r) {
-    var id = r[0] + '|' + r[1] + '|' + r[2]; if (seen[id]) return; seen[id] = 1;
-    try { sharedFps.push({ w: r[1], h: r[2], bits: unpackBits(r[3], 1920), en: r[0] }); sharedFpKeys[r[0]] = 1; sharedFpRaw.push(r); n++; } catch (e) {}
-  });
-  return n;
-}
-var SHARED_FILE = path.join(__dirname, 'shared.json');
-var sharedAgent = new https.Agent({ keepAlive: true, maxSockets: 2 });
-try { var sj = JSON.parse(fs.readFileSync(SHARED_FILE, 'utf8')); sharedByEn = sj.lines || {}; sharedSince = sj.since || 0; addSharedFps(sj.fps); } catch (e) {}
-setTimeout(function () { var a = cleanMemory(cacheByEn), b = cleanMemory(sharedByEn); if (a) memoryDirty = true; if (a || b) log('hafıza temizlendi: ' + a + ' kendi, ' + b + ' ortak hatalı kayıt atıldı'); }, 1000);
-function sharedOn() { return SETTINGS.share !== false && !!SHARED_URL && LANG === 'tr'; }   // ortak hafıza yalnızca Türkçe paketi için
-function sharedReq(method, p, body) {
-  if (!SHARED_URL) return Promise.resolve({ status: 0 });
-  return new Promise(function (resolve) {
-    var u = new URLCtor(SHARED_URL + p), data = body ? Buffer.from(JSON.stringify(body)) : null;
-    var req = https.request({ hostname: u.hostname, path: u.pathname + u.search, method: method, agent: sharedAgent,
-      headers: Object.assign({ 'Accept-Encoding': 'gzip', 'User-Agent': 'tos-subs-tv' }, data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) },
-      function (res) {
-        var chunks = []; res.on('data', function (c) { chunks.push(c); });
-        res.on('end', function () {
-          var buf = Buffer.concat(chunks);
-          var done = function (b) { var o = null; try { o = JSON.parse(b.toString('utf8')); } catch (e) {} resolve({ status: res.statusCode, json: o }); };
-          if (res.headers['content-encoding'] === 'gzip') require('zlib').gunzip(buf, function (e, out) { done(e ? Buffer.from('') : out); }); else done(buf);
-        });
-      });
-    req.on('error', function () { resolve({ status: 0, json: null }); });
-    req.setTimeout(20000, function () { req.destroy(); });
-    if (data) req.write(data); req.end();
-  });
-}
-async function sharedRegister() {
-  if (SETTINGS.device && SETTINGS.deviceToken) return true;
-  var r = await sharedReq('POST', '/v1/register');
-  if (r.status === 200 && r.json && r.json.device) { SETTINGS.device = r.json.device; SETTINGS.deviceToken = r.json.token; saveSettings(); log('Ortak hafızaya kayıt olundu'); return true; }
-  return false;
-}
-async function sharedSync() {
-  if (!sharedOn() || sharedBusy) return; sharedBusy = true;
-  try {
-    var full = !sharedSince;
-    var r = await sharedReq('GET', '/v1/pack' + (sharedSince ? '?since=' + sharedSince : ''));
-    if (r.status === 200 && r.json && r.json.lines) {
-      var n = 0; Object.keys(r.json.lines).forEach(function (k) { if (badPair(k, r.json.lines[k])) return; if (sharedByEn[k] !== r.json.lines[k]) n++; sharedByEn[k] = r.json.lines[k]; });
-      sharedSince = r.json.now || Date.now(); sharedLastSync = Date.now();
-      var nf = addSharedFps(r.json.fps);
-      if (!sharedSeeded) { sharedSeeded = true; setTimeout(seedSharedFps, 5000); }
-      if (n || nf) writeFileSafe(SHARED_FILE, JSON.stringify({ since: sharedSince, lines: sharedByEn, fps: sharedFpRaw }), function () {});
-      log('Ortak hafıza: ' + Object.keys(sharedByEn).length + ' cümle (' + n + ' yeni), ' + sharedFps.length + ' şekil (' + nf + ' yeni)');
-      if (full) setTimeout(function () { sharedSync().catch(function () {}); }, 3000);   // tam paket birkaç dk eski olabilir: hemen yenileri de al
-    } else log('Ortak hafıza alınamadı (' + r.status + ')');
-  } finally { sharedBusy = false; }
-}
-function sharedAdd(en, tr) {
-  if (!sharedOn() || sharedQueue.length > 500) return;
-  for (var i = 0; i < sharedQueue.length; i++) if (sharedQueue[i].en === en) return;
-  sharedQueue.push({ en: en, tr: tr });
-}
-async function sharedFlush() {
-  if (!sharedOn() || !sharedQueue.length) return;
-  if (!(await sharedRegister())) return;
-  var batch = sharedQueue.splice(0, 50);
-  var r = await sharedReq('POST', '/v1/add', { device: SETTINGS.device, token: SETTINGS.deviceToken, lines: batch });
-  if (r.status === 200) { log('Ortak hafızaya gönderildi: ' + (r.json && r.json.added) + ' cümle'); return; }
-  if (r.status === 401) { delete SETTINGS.device; delete SETTINGS.deviceToken; saveSettings(); }
-  if (r.status !== 429) sharedQueue = batch.concat(sharedQueue).slice(0, 500);   // olmadıysa sonra tekrar dene
-}
-setInterval(function () { if (running) sharedFlush().catch(function () {}); }, 30000);
-
-// --- Uyumluluk raporu (anonim): TV modeli, webOS sürümü, ekran okuma sonucu, süreler ---
-// Seri numarası, IP, görüntü ya da kişisel bilgi GÖNDERİLMEZ. Kapatmak için settings.json: { "share": false }
-var APP_VERSION = (function () { try { return require('./package.json').version; } catch (e) { return ''; } })();
-var compat = { capTimes: [], capSent: false, trSent: false, info: null };
-async function tvInfo() {
-  if (compat.info) return compat.info;
-  var info = { model: '', webos: '', fw: '' };
-  try { var s = await getSession(); var r = await s.request('ssap://system/getSystemInfo', {}); info.model = String((r && r.modelName) || '').split('.')[0]; } catch (e) {}
-  try { var o = JSON.parse(fs.readFileSync('/var/run/nyx/os_info.json', 'utf8')); info.webos = 'webOS ' + (o.webos_release || ''); info.fw = o.core_os_release || ''; } catch (e) {}
-  compat.info = info; return info;
-}
-async function sendCompat(fields) {
-  if (!sharedOn()) return;
-  try {
-    if (!(await sharedRegister())) return;
-    var info = await tvInfo(); if (!info.model) return;
-    var body = Object.assign({ device: SETTINGS.device, token: SETTINGS.deviceToken, model: info.model, webos: info.webos, fw: info.fw, app: APP_VERSION }, fields);
-    var r = await sharedReq('POST', '/v1/compat', body);
-    log('Uyumluluk raporu gönderildi (' + info.model + ', ' + info.webos + '): ' + (r.status === 200 ? 'tamam' : r.status));
-  } catch (e) {}
-}
-function compatCapture(ms) {
-  if (compat.capSent || !(ms > 0)) return;
-  compat.capTimes.push(ms);
-  if (compat.capTimes.length >= 20) {
-    compat.capSent = true;
-    var avg = compat.capTimes.reduce(function (a, b) { return a + b; }, 0) / compat.capTimes.length;
-    sendCompat({ capture: true, captureMs: Math.round(avg) });
-  }
-}
-function compatTranslate(ms) { if (compat.trSent || !(ms > 0)) return; compat.trSent = true; sendCompat({ capture: true, translateMs: Math.round(ms) }); }
-setInterval(function () { if (running && Date.now() - sharedLastSync > 30 * 60000) sharedSync().catch(function () {}); }, 60000);
+setTimeout(function () { var a = cleanMemory(cacheByEn); if (a) { memoryDirty = true; log('hafıza temizlendi: ' + a + ' hatalı kayıt atıldı'); } }, 1000);
 setInterval(function () {
   if (!memoryDirty || !MEMORY_FILE) return;
   memoryDirty = false;
@@ -1205,7 +973,7 @@ async function captureWorker(delay, gen) {
       capFails = 0;
     } catch (e) {
       stats.errors++; capFails++; log('yakalama hatası: ' + (e && e.message));
-      if (capFails === 6) { emit({ status: 'captureFailed' }); if (!compat.capSent) { compat.capSent = true; sendCompat({ capture: false }); } event({ tur: 'uyumsuz', sebep: String(e && e.message).slice(0, 120) }); }
+      if (capFails === 6) { emit({ status: 'captureFailed' }); event({ tur: 'uyumsuz', sebep: String(e && e.message).slice(0, 120) }); }
       await sleep(1000);
     }
   }
@@ -1215,10 +983,8 @@ async function captureWorker(delay, gen) {
 async function loop() {
   if (running) return; running = true;
   var myGen = ++loopGen; lastLoopAt = Date.now();
-  if (!CONFIG.geminiKey && !(await setupKeyless().catch(function () { return false; }))) { log('No Gemini key: opening setup screen'); emit({ status: 'nokey' }); }
-  else if (!CONFIG.geminiKey) emit({ status: 'keyless' });
+  if (!CONFIG.geminiKey) { log('No Gemini key: opening setup screen'); emit({ status: 'nokey' }); }
   await initDecoder(); lastLoopAt = Date.now();
-  if (CONFIG.bench && CONFIG.bench.length) { try { await bench(); } catch (e) { log('kıyas hatası: ' + e.message); } }
   if (CONFIG.netTest) {   // TV → Google gidiş-dönüş ve örnek çeviri süresi
     try {
       var pings = [];
@@ -1317,7 +1083,6 @@ async function loop() {
     else if (shown && Date.now() < minUntil) { pendingSince = 0; emit({ peekEnd: true }); }
     else closeBox();
     if (out.rejected) log('REDDEDİLDİ (' + out.rejected + ')');
-    if (out.early && ms > 0 && out.src !== 'hafıza') compatTranslate(ms);
     if (out.early) { log('çeviri ' + ms + ' ms (' + (out.src === 'hafıza' ? 'HAFIZADAN' : 'YENİ') + ', Gemini ' + out.ms + ' ms; ' + lastTiming + '): ' + (out.en ? out.en + ' → ' : '') + out.tr); return; }
     log((ms != null ? 'çeviri ' + ms + ' ms (Gemini ' + out.ms + ' ms' + (out.reused ? '' : ', YENİ BAĞLANTI') + (out.hedged ? ', YEDEK İSTEK KAZANDI' : '') + '; ' + lastTiming + ')' : 'önbellek') + ': ' + (out.en || '(altyazı yok)'));
   }
@@ -1334,16 +1099,11 @@ async function loop() {
       loopStage = 'çözme';
       var tDec = Date.now();
       var img = await decodeJpeg(fr.buf); PERF.add('decodeMs', Date.now() - tDec);
-      compatCapture(fr.capMs);
       try { helpTick(img); } catch (e) { log('ipucu hatası: ' + e.message); }
       pruneLines();
       var tSig = Date.now();
-      var region = EN_REGION;
-      if (placement === 'bottom') {
-        region = EN_REGION_BOTTOM;
-        // Kutu (önceki cümleyle iki satır olunca) yukarı uzayabilir: okuma alanı kutunun hemen üstünde bitsin, kendi Türkçemizi okumayalım
-        if (shade && shade.y0 < region.y1) region = { x0: region.x0, x1: region.x1, y0: region.y0, y1: Math.max(region.y0 + 0.03, shade.y0 - 0.004) };
-      }
+      // Arama alanı: profil + yerleşim. "En altta" modunda kutu (iki satır olunca) yukarı uzayabilir; alan kutunun hemen üstünde biter.
+      var region = REGIONS.regionFor(regionId, placement, placement === 'bottom' ? shade : null);
       var box = regionBox(img, region);
       var sh = shade;
       var sig = signature(img, box, sh); PERF.add('sigMs', Date.now() - tSig); PERF.count('framesAnalyzed');
@@ -1448,7 +1208,7 @@ async function loop() {
             hit = { en: fpHit.en, tr: fpHit.tr };
             stats.cacheHits++; stats.fpHits = (stats.fpHits || 0) + 1; PERF.count('fpHits');
             show(seq, sig, hit, null, sig.bbox);
-            log('PARMAK İZİ' + (fpHit.shared ? ' (ORTAK HAVUZ)' : '') + ' (benzerlik ' + fpHit.sim.toFixed(2) + '): ' + fpHit.en);
+            log('PARMAK İZİ (benzerlik ' + fpHit.sim.toFixed(2) + '): ' + fpHit.en);
             event({ tur: 'gösterildi', kaynak: 'parmak_izi', en: fpHit.en, tr: fpHit.tr, benzerlik: +fpHit.sim.toFixed(3), gecikme_ms: 0, yakalama_ms: fr.capMs });
           }
           else if (hit) { stats.cacheHits++; PERF.count('sigHits'); show(seq, sig, hit, null, sig.bbox); event({ tur: 'gösterildi', kaynak: 'aynı_görüntü', en: hit.en, tr: hit.tr, gecikme_ms: 0 }); }
@@ -1571,114 +1331,23 @@ if (SETTINGS.dub) { delete SETTINGS.dub; saveSettings(); }
 try { fs.rmSync(path.join(__dirname, 'dub-cache'), { recursive: true, force: true }); } catch (e) {}
 
 // --- Kurulum sayfası: telefon QR kodu okutup bu sayfadan Gemini anahtarını girer (dil: telefonun tarayıcı dili) ---
-var PHONE_I18N = {
-  en: { title: 'setup', s1: 'Sign in with your Google account at', s2: 'Create a free key with <b>Create API key</b> and copy it.', s3: 'Paste it below and save.', ph: 'Gemini API key', btn: 'Save to TV', note: 'The key is only stored on this TV.',
-    badCode: 'Invalid code. Scan the QR code on the TV again.', short: 'The key looks too short.', saved: 'Key saved. You can go back to the TV, translation has started.', failed: 'The key did not work (error {0}). Make sure you copied it correctly.', net: 'The TV could not reach the internet.' },
-  tr: { title: 'kurulum', s1: 'Şu adreste Google hesabınla giriş yap:', s2: '<b>Create API key</b> ile ücretsiz anahtar oluştur ve kopyala.', s3: 'Aşağıya yapıştır ve kaydet.', ph: 'Gemini API anahtarı', btn: 'TV\'ye kaydet', note: 'Anahtar sadece bu TV\'de saklanır.',
-    badCode: 'Kod geçersiz. TV ekranındaki QR kodu tekrar okut.', short: 'Anahtar çok kısa görünüyor.', saved: 'Anahtar kaydedildi. TV\'ye dönebilirsin, çeviri başladı.', failed: 'Anahtar çalışmadı (hata {0}). Doğru kopyaladığından emin ol.', net: 'TV internete bağlanamadı.' },
-  es: { title: 'configuración', s1: 'Inicia sesión con tu cuenta de Google en', s2: 'Crea una clave gratuita con <b>Create API key</b> y cópiala.', s3: 'Pégala abajo y guarda.', ph: 'Clave de API de Gemini', btn: 'Guardar en la TV', note: 'La clave solo se guarda en esta TV.',
-    badCode: 'Código no válido. Escanea de nuevo el código QR de la TV.', short: 'La clave parece demasiado corta.', saved: 'Clave guardada. Puedes volver a la TV, la traducción ha empezado.', failed: 'La clave no funcionó (error {0}). Comprueba que la copiaste bien.', net: 'La TV no pudo conectarse a internet.' },
-  de: { title: 'Einrichtung', s1: 'Melde dich mit deinem Google-Konto an unter', s2: 'Erstelle mit <b>Create API key</b> einen kostenlosen Schlüssel und kopiere ihn.', s3: 'Füge ihn unten ein und speichere.', ph: 'Gemini-API-Schlüssel', btn: 'Auf dem TV speichern', note: 'Der Schlüssel wird nur auf diesem TV gespeichert.',
-    badCode: 'Ungültiger Code. Scanne den QR-Code auf dem TV erneut.', short: 'Der Schlüssel wirkt zu kurz.', saved: 'Schlüssel gespeichert. Du kannst zum TV zurückkehren, die Übersetzung läuft.', failed: 'Der Schlüssel hat nicht funktioniert (Fehler {0}). Prüfe, ob du ihn richtig kopiert hast.', net: 'Der TV hat keine Internetverbindung.' },
-  fr: { title: 'configuration', s1: 'Connecte-toi avec ton compte Google sur', s2: 'Crée une clé gratuite avec <b>Create API key</b> et copie-la.', s3: 'Colle-la ci-dessous et enregistre.', ph: 'Clé API Gemini', btn: 'Enregistrer sur la TV', note: 'La clé est stockée uniquement sur cette TV.',
-    badCode: 'Code invalide. Scanne à nouveau le QR code sur la TV.', short: 'La clé semble trop courte.', saved: 'Clé enregistrée. Tu peux retourner à la TV, la traduction a commencé.', failed: 'La clé n\'a pas fonctionné (erreur {0}). Vérifie que tu l\'as bien copiée.', net: 'La TV n\'a pas pu se connecter à internet.' },
-  pt: { title: 'configuração', s1: 'Entre com a sua conta Google em', s2: 'Crie uma chave gratuita com <b>Create API key</b> e copie-a.', s3: 'Cole abaixo e salve.', ph: 'Chave de API do Gemini', btn: 'Salvar na TV', note: 'A chave fica guardada apenas nesta TV.',
-    badCode: 'Código inválido. Leia novamente o QR code na TV.', short: 'A chave parece curta demais.', saved: 'Chave salva. Pode voltar à TV, a tradução começou.', failed: 'A chave não funcionou (erro {0}). Confira se copiou corretamente.', net: 'A TV não conseguiu acessar a internet.' },
-  ru: { title: 'настройка', s1: 'Войдите в аккаунт Google на странице', s2: 'Создайте бесплатный ключ кнопкой <b>Create API key</b> и скопируйте его.', s3: 'Вставьте его ниже и сохраните.', ph: 'Ключ API Gemini', btn: 'Сохранить на ТВ', note: 'Ключ хранится только на этом ТВ.',
-    badCode: 'Неверный код. Отсканируйте QR-код на ТВ ещё раз.', short: 'Ключ слишком короткий.', saved: 'Ключ сохранён. Вернитесь к ТВ, перевод начался.', failed: 'Ключ не сработал (ошибка {0}). Проверьте, что скопировали его правильно.', net: 'ТВ не смог подключиться к интернету.' }
-};
-function phoneStrings(req) {
-  var al = String((req && req.headers && req.headers['accept-language']) || '').toLowerCase().split(',');
-  for (var i = 0; i < al.length; i++) { var c = al[i].trim().slice(0, 2); if (PHONE_I18N[c]) return Object.assign({ code: c }, PHONE_I18N[c]); }
-  return Object.assign({ code: 'en' }, PHONE_I18N.en);
-}
-// Telefon kurulum sayfası güvenliği: tahmin edilemez kod (crypto), yanlış kod denemelerine sınır, anahtar kaydedilince sunucu kapanır.
-function newSetupCode() { return require('crypto').randomBytes(9).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || String(Date.now()); }
-var SETUP_PORT = 8891, setupCode = newSetupCode(), setupServer = null, setupFails = [], setupCloseTimer = null;
-function setupLocked() { var now = Date.now(); setupFails = setupFails.filter(function (x) { return now - x < 10 * 60000; }); return setupFails.length >= 20; }
-function stopSetupServer() {
-  clearTimeout(setupCloseTimer);
-  if (!setupServer) return;
-  try { setupServer.close(); } catch (e) {}
-  setupServer = null; setupCode = newSetupCode(); setupFails = [];
-  log('setup server closed');
-}
-// Telefon sayfası teması: TV arayüzüyle aynı (shadcn preset bKsFBxgG: luma · stone · blue)
-var SETUP_HEAD = function (L) { return '<!doctype html><html lang="' + L.code + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">' +
-  '<title>tos-subs ' + L.title + '</title><style>' +
-  ':root{--bg:#0c0a09;--card:#1c1917;--muted:#292524;--mf:#a8a29e;--fg:#fafaf9;--bd:rgba(255,255,255,.1);--p:#3b82f6;--ring:#60a5fa}' +
-  '*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);padding:20px;display:flex;justify-content:center;align-items:flex-start}' +
-  '.c{width:100%;max-width:460px;margin-top:4vh;background:var(--card);border:1px solid var(--bd);border-radius:28px;padding:26px 22px;box-shadow:0 24px 64px rgba(0,0,0,.5)}' +
-  'h1{font-size:22px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;margin:0 0 18px}h1 img{width:44px;height:44px;border-radius:12px;margin-right:12px}h1 b{color:var(--ring)}h1 small{display:block;font-size:14px;font-weight:500;color:var(--mf);letter-spacing:0}' +
-  'ol{list-style:none;counter-reset:s;padding:0;margin:0 0 18px}li{counter-increment:s;position:relative;padding:3px 0 12px 42px;color:#e7e5e4;line-height:1.5;font-size:15px}' +
-  'li:before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:14px;background:rgba(59,130,246,.16);color:var(--ring);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}' +
-  'input{width:100%;font-size:16px;padding:14px 16px;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);outline:none;font-family:ui-monospace,monospace}input:focus{border-color:var(--ring);box-shadow:0 0 0 4px rgba(96,165,250,.25)}' +
-  'button{font-family:inherit;margin-top:12px;width:100%;font-size:16px;font-weight:600;padding:14px;border:0;border-radius:999px;background:var(--p);color:#fff}button:active{background:#2563eb}' +
-  '.ok,.err{padding:12px 14px;border-radius:14px;margin:0 0 16px;font-size:15px;line-height:1.45}.ok{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.3)}.err{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.3)}' +
-  'a{color:var(--ring)}.n{font-size:13px;color:var(--mf);margin:14px 0 0;text-align:center}</style></head><body><div class="c">' +
-  '<h1><img src="/logo.png" alt=""><span>tos<b>-subs</b><small>' + L.title + '</small></span></h1>'; };
-var SETUP_HTML = function (L, msg, done) { return SETUP_HEAD(L) + (msg || '') + (done ? '' :
-  '<ol><li>' + L.s1 + ' <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></li>' +
-  '<li>' + L.s2 + '</li><li>' + L.s3 + '</li></ol>' +
-  '<form method="POST" action="/key"><input type="hidden" name="code" value="' + setupCode + '"><input name="key" placeholder="' + L.ph + '" autocomplete="off" autocapitalize="off" spellcheck="false" required>' +
-  '<button>' + L.btn + '</button></form>') + '<p class="n">' + L.note + '</p>' +
-  '</div></body></html>'; };
-function startSetupServer() {
-  clearTimeout(setupCloseTimer); setupCloseTimer = setTimeout(stopSetupServer, 30 * 60000);   // en geç 30 dk sonra kapanır; sihirbaz yeniden açınca tekrar başlar
-  if (setupServer) return;
-  setupServer = require('http').createServer(function (req, res) {
-    var url = require('url').parse(req.url, true), L = phoneStrings(req);
-    function send(code, html) { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' }); res.end(html); }
-    function badCode() { setupFails.push(Date.now()); return send(403, SETUP_HTML(L, '<p class="err">' + L.badCode + '</p>', true)); }
-    if (setupLocked() && url.pathname !== '/logo.png') return send(429, SETUP_HTML(L, '<p class="err">' + L.badCode + '</p>', true));
-    if (req.method === 'GET' && url.pathname === '/logo.png') {
-      // Servis TV'de kendi korumalı alanında çalışır; logo servisin kendi klasöründe durur
-      return fs.readFile(path.join(__dirname, 'logo.png'), function (e, b) {
-        if (e) { res.writeHead(404); return res.end(); }
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); res.end(b);
-      });
-    }
-    if (req.method === 'GET' && url.pathname === '/') {
-      if (url.query.c !== setupCode) return badCode();
-      return send(200, SETUP_HTML(L, ''));
-    }
-    if (req.method === 'POST' && url.pathname === '/key') {
-      var body = '';
-      req.on('data', function (c) { body += c; if (body.length > 4000) req.destroy(); });
-      req.on('end', function () {
-        var q = require('querystring').parse(body), key = String(q.key || '').trim();
-        if (q.code !== setupCode) return badCode();
-        if (key.length < 20) return send(400, SETUP_HTML(L, '<p class="err">' + L.short + '</p>'));
-        // Anahtarı denemeden kaydetme: küçük bir istek at
-        var t = https.request({ host: 'generativelanguage.googleapis.com', path: '/v1beta/models/' + MODEL, method: 'GET', headers: { 'x-goog-api-key': key } }, function (r) {
-          r.resume();
-          if (r.statusCode === 200) {
-            SETTINGS.geminiKey = key; CONFIG.geminiKey = key; saveSettings(); BACKOFF.reset();
-            log('Gemini key saved from phone'); emit({ status: 'keySaved' });
-            send(200, SETUP_HTML(L, '<p class="ok">' + L.saved + '</p>', true));
-            clearTimeout(setupCloseTimer); setupCloseTimer = setTimeout(stopSetupServer, 30000);   // iş bitti: LAN'da açık port kalmasın
-          } else send(400, SETUP_HTML(L, '<p class="err">' + L.failed.replace('{0}', r.statusCode) + '</p>'));
-        });
-        t.on('error', function () { send(500, SETUP_HTML(L, '<p class="err">' + L.net + '</p>')); });
-        t.end();
-      });
-      return;
-    }
-    send(404, 'not found');
-  });
-  setupServer.on('error', function (e) { log('setup server could not start: ' + e.message); setupServer = null; });
-  setupServer.listen(SETUP_PORT, '0.0.0.0');
-}
+// Telefon kurulum sayfası: service/setup-server.js
+var SETUP = require('./setup-server.js');
+SETUP.configure({
+  log: log,
+  verifyKey: SETUP.googleVerify(MODEL),
+  onKey: function (key) { SETTINGS.geminiKey = key; CONFIG.geminiKey = key; saveSettings(); BACKOFF.reset(); log('Gemini key saved from phone'); emit({ status: 'keySaved' }); }
+});
 service.register('setupInfo', function (m) {
-  startSetupServer();
+  SETUP.start();
   lunaCall('luna://com.palm.connectionmanager/getStatus', {}).then(function (net) {
     var ip = (net && net.wired && net.wired.ipAddress) || (net && net.wifi && net.wifi.ipAddress) || '';
-    m.respond({ returnValue: true, url: ip ? 'http://' + ip + ':' + SETUP_PORT + '/?c=' + setupCode : '', hasKey: !!CONFIG.geminiKey, code: setupCode });
+    m.respond({ returnValue: true, url: ip ? 'http://' + ip + ':' + SETUP.port() + '/?c=' + SETUP.code() : '', hasKey: !!CONFIG.geminiKey, code: SETUP.code() });
   });
 });
 service.register('forgetKey', function (m) {
   delete SETTINGS.geminiKey; delete CONFIG.geminiKey; saveSettings(); m.respond({ returnValue: true });
-  setupKeyless().then(function (ok) { emit({ status: ok ? 'keyless' : 'nokey' }); }, function () { emit({ status: 'nokey' }); });
+  emit({ status: 'nokey' });
 });
 
 // --- Developer Mode süresini otomatik uzat ---
@@ -1713,12 +1382,11 @@ async function devmodeKeepAlive() {
 var keepAlive = null;
 service.register('start', function (message) {
   devmodeKeepAlive().catch(function () {});
-  if (Date.now() - sharedLastSync > 5 * 60000) sharedSync().catch(function () {});
   if (message.isSubscription) subscribers.push(message);
   log('hafıza: ' + Object.keys(cacheByEn).length + ' cümle, ' + fpStore.length + ' parmak izi (' + (MEMORY_FILE || 'yazılamıyor') + ')');
   log('start çağrıldı (abone: ' + subscribers.length + ', anahtar: ' + (CONFIG.geminiKey ? 'var' : 'YOK') + ', node ' + process.version + ')');
   if (!keepAlive) service.activityManager.create('tos-subs-keepalive', function (a) { keepAlive = a; });
-  message.respond({ returnValue: true, status: 'started', model: MODEL, hasKey: !!CONFIG.geminiKey, keyless: !CONFIG.geminiKey && !!SHARED_URL, lang: LANG });
+  message.respond({ returnValue: true, status: 'started', model: MODEL, hasKey: !!CONFIG.geminiKey, lang: LANG });
   loop().catch(function (e) { log('döngü durdu: ' + e.message); running = false; });
 }, function (message) {
   // abonelik iptal: kimse dinlemiyorsa durdur
@@ -1740,6 +1408,14 @@ service.register('setPlacement', function (m) {
   if (PLACEMENTS.indexOf(p) >= 0) { placement = p; SETTINGS.placement = p; saveSettings(); log('yerleşim: ' + p); }
   m.respond({ returnValue: true, placement: placement });
 });
+service.register('setRegion', function (m) {
+  var id = m.payload && m.payload.region;
+  if (REGIONS.valid(id) && id !== regionId) {
+    // Döngü her karede alanı yeniden hesaplar; imza farklı alandan geldiği için ilk karede değişim sayılır (tek okuma).
+    regionId = id; EN_REGION = REGIONS.regionFor(id, 'above'); SETTINGS.region = id; saveSettings(); log('arama alanı: ' + id);
+  }
+  m.respond({ returnValue: true, region: regionId, rect: REGIONS.regionFor(regionId, placement) });
+});
 service.register('boxRect', function (m) {
   var p = m.payload || {};
   shade = p.none ? null : { x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, alpha: p.alpha || BOX_ALPHA, hasText: p.hasText !== false, bg: p.bg || [0, 0, 0] };
@@ -1747,7 +1423,7 @@ service.register('boxRect', function (m) {
   if (p.peek) peekAckAt = Date.now();
   m.respond({ returnValue: true });
 });
-service.register('stats', function (m) { var mig = !!SETTINGS.migratedFrom && !SETTINGS.migratedSeen; if (mig) { SETTINGS.migratedSeen = true; saveSettings(); } m.respond(Object.assign({ returnValue: true, lang: LANG, hasKey: !!CONFIG.geminiKey, migrated: mig, node: process.version, arch: process.arch, watchdog: watchdogLast, watchdogOn: watchdogOn, screenSaverGuard: ssGuard, model: MODEL, stage: loopStage, running: running, memory: Object.keys(cacheByEn).length, shared: Object.keys(sharedByEn).length, mode: CONFIG.geminiKey ? 'own' : (keylessReady ? 'keyless' : 'none'), placement: placement, devmodeHours: devmodeHours }, stats)); });
+service.register('stats', function (m) { var mig = !!SETTINGS.migratedFrom && !SETTINGS.migratedSeen; if (mig) { SETTINGS.migratedSeen = true; saveSettings(); } m.respond(Object.assign({ returnValue: true, lang: LANG, hasKey: !!CONFIG.geminiKey, migrated: mig, node: process.version, arch: process.arch, watchdog: watchdogLast, watchdogOn: watchdogOn, screenSaverGuard: ssGuard, model: MODEL, stage: loopStage, running: running, memory: Object.keys(cacheByEn).length, mode: CONFIG.geminiKey ? 'own' : 'none', placement: placement, region: regionId, devmodeHours: devmodeHours }, stats)); });
 // --- HDMI girişi: cihaz bağlı olan girişi kendiliğinden seç ---
 // Öncelik: kullanıcının son seçtiği giriş (bağlıysa) > oyun konsolu adı taşıyan bağlı giriş > ilk bağlı giriş > HDMI 1
 var CONSOLE_RE = /ps5|ps4|playstation|xbox|switch|nintendo|steam|pc|oyun|game/i;

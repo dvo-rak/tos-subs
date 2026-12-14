@@ -15,7 +15,7 @@ This source targets LG webOS 5.x: **Node.js 8.12** for the service and **Chromiu
 - Output validation is now per target language (`CLEAN_BASE` + `SCRIPT_RANGES` in `service/index.js`), also without `\p{…}`.
 - Chromium 68 has no flexbox `gap`: the UI uses margins.
 - The IPK build script installs the service dependencies before packaging and leaves out host-architecture native add-ons.
-- The shared server (`sharedServer`) is off by default. To enable it, put `"sharedServer": "https://..."` in `service/config.local.json`. It is only used for Turkish.
+- The shared server (`sharedServer`), keyless mode and the anonymous compatibility report were removed in 0.8.0: the TV only talks to Google Gemini, with your own key.
 - The service log is also written to `/tmp/tos-subs.log` (webOS 5 has no `journalctl` history).
 
 ## Multi-language (v0.5.0)

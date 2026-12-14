@@ -66,7 +66,7 @@ var perf = require(path.join(root, 'service/perf.js'));
 // ---------- 2) Servis (webOS bileşenleri taklit) ----------
 var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tossubs-test-'));
 (function () {
-  ['index.js', 'perf.js', 'package.json', 'services.json', 'registration.json'].forEach(function (f) { fs.copyFileSync(path.join(root, 'service', f), path.join(tmp, f)); });
+  ['index.js', 'perf.js', 'regions.js', 'setup-server.js', 'logo.png', 'package.json', 'services.json', 'registration.json'].forEach(function (f) { fs.copyFileSync(path.join(root, 'service', f), path.join(tmp, f)); });
   var src = fs.readFileSync(path.join(tmp, 'index.js'), 'utf8');
   fs.writeFileSync(path.join(tmp, 'index.js'), src + "\n;module.exports.__t = { housekeeping: housekeeping, perfSnapshot: perfSnapshot, perfLine: perfLine, pipelineStalled: pipelineStalled, PERF: PERF, BACKOFF: BACKOFF," +
     " get cacheByEn() { return cacheByEn; }, set cacheByEn(v) { cacheByEn = v; }, get sigCache() { return sigCache; }, set sigCache(v) { sigCache = v; }," +
@@ -112,6 +112,60 @@ var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tossubs-test-'));
   ok("kablolama: inFlight eksiye düşemez", code.indexOf('inFlight = Math.max(0, inFlight - 1)') >= 0);
 })();
 
-try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-console.log((failed ? '✗ ' : '✓ ') + passed + ' test geçti' + (failed ? ', ' + failed + ' BAŞARISIZ' : ''));
-process.exit(failed ? 1 : 0);
+// ---------- 3) regions.js: arama alanı profilleri ----------
+var R = require(path.join(root, 'service/regions.js'));
+(function () {
+  var st = R.regionFor('standard', 'above');
+  ok('alan: standard 0.7.0 değerleriyle aynı (üstte/yerine)', st.x0 === 0.12 && st.x1 === 0.88 && st.y0 === 0.84 && st.y1 === 1.0, JSON.stringify(st));
+  var sb = R.regionFor('standard', 'bottom');
+  ok('alan: standard + en altta 0.7.0 değerleriyle aynı', sb.x0 === 0.12 && sb.x1 === 0.88 && sb.y0 === 0.80 && sb.y1 === 0.945, JSON.stringify(sb));
+  ok('alan: bilinmeyen profil standard olur', JSON.stringify(R.regionFor('yok', 'above')) === JSON.stringify(st));
+  R.IDS.forEach(function (id) {
+    var a = R.regionFor(id, 'above'), b = R.regionFor(id, 'bottom');
+    ok('alan ' + id + ': geçerli dikdörtgen', a.x0 >= 0 && a.x1 <= 1 && a.x0 < a.x1 && a.y0 >= 0 && a.y1 <= 1 && a.y0 < a.y1);
+    ok('alan ' + id + ': en altta kendi kutumuzun üstünde biter', b.y1 <= R.BOTTOM_LIMIT && b.y0 < b.y1);
+  });
+  var cut = R.regionFor('wide', 'bottom', { y0: 0.85 });
+  ok('alan: büyüyen kutunun hemen üstünde biter', Math.abs(cut.y1 - 0.846) < 1e-9, JSON.stringify(cut));
+  ok('alan: kutu çok yukarı uzasa da alan en az %3 kalır', R.regionFor('wide', 'bottom', { y0: 0.5 }).y1 >= 0.78 + 0.03 - 1e-9);
+  var p0 = R.PROFILES.wide.y0; R.regionFor('wide', 'bottom', { y0: 0.85 }).y0 = 0;
+  eq('alan: dönen nesne kopya (profil tablosu değişmez)', R.PROFILES.wide.y0, p0);
+  eq('alan: sıradaki profil', R.next('standard', 1), 'wide'); eq('alan: önceki profil (başa sarar)', R.next('standard', -1), 'tall');
+})();
+
+// ---------- 4) setup-server.js: telefon kurulum sayfası (yerel HTTP) ----------
+function finish() {
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+  console.log((failed ? '✗ ' : '✓ ') + passed + ' test geçti' + (failed ? ', ' + failed + ' BAŞARISIZ' : ''));
+  process.exit(failed ? 1 : 0);
+}
+(function () {
+  var http = require('http'), qs = require('querystring');
+  var S = require(path.join(root, 'service/setup-server.js')), saved = null, verifyCalls = 0;
+  S._setPort(28891 + Math.floor(Math.random() * 1000));
+  S.configure({ log: function () {}, verifyKey: function (k, cb) { verifyCalls++; setTimeout(function () { cb(k === 'GOODKEY-0123456789abcdef' ? 200 : 400); }, 5); }, onKey: function (k) { saved = k; } });
+  function req(method, p, body, cb) {
+    var data = body ? qs.stringify(body) : null;
+    var r = http.request({ host: '127.0.0.1', port: S.port(), path: p, method: method, headers: data ? { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data) } : {} }, function (res) {
+      var b = ''; res.on('data', function (c) { b += c; }); res.on('end', function () { cb(res.statusCode, res.headers, b); });
+    });
+    r.on('error', function (e) { cb(0, {}, String(e)); }); if (data) r.write(data); r.end();
+  }
+  var steps = [], timer = setTimeout(function () { ok('kurulum sunucusu: zaman aşımı', false); finish(); }, 15000);
+  function next() { var f = steps.shift(); if (f) f(); else { clearTimeout(timer); S.stop(); finish(); } }
+  steps.push(function () { S.start(); ok('kurulum: kod tahmin edilemez uzunlukta (≥10)', S.code().length >= 10, S.code()); setTimeout(next, 100); });
+  steps.push(function () { req('GET', '/?c=' + S.code(), null, function (st, h, b) { eq('kurulum: doğru kodla sayfa açılır', st, 200); eq('kurulum: Referrer-Policy', h['referrer-policy'], 'no-referrer'); eq('kurulum: Cache-Control', h['cache-control'], 'no-store'); ok('kurulum: form koddan haberdar', b.indexOf('value="' + S.code() + '"') > 0); next(); }); });
+  steps.push(function () { req('GET', '/?c=yanlis', null, function (st) { eq('kurulum: yanlış kod 403', st, 403); next(); }); });
+  steps.push(function () { req('GET', '/logo.png', null, function (st, h) { eq('kurulum: logo', st, 200); eq('kurulum: logo türü', h['content-type'], 'image/png'); next(); }); });
+  steps.push(function () { req('POST', '/key', { code: S.code(), key: 'kisa' }, function (st) { eq('kurulum: kısa anahtar 400', st, 400); eq('kurulum: kısa anahtar Google\'a sorulmaz', verifyCalls, 0); next(); }); });
+  steps.push(function () { req('POST', '/key', { code: S.code(), key: 'BADKEY-0123456789abcdefgh' }, function (st) { eq('kurulum: geçersiz anahtar 400', st, 400); eq('kurulum: geçersiz anahtar kaydedilmez', saved, null); next(); }); });
+  steps.push(function () { req('POST', '/key', { code: 'yanlis', key: 'GOODKEY-0123456789abcdef' }, function (st) { eq('kurulum: yanlış kodla anahtar 403', st, 403); eq('kurulum: yanlış kodla kayıt yok', saved, null); next(); }); });
+  steps.push(function () { req('POST', '/key', { code: S.code(), key: 'GOODKEY-0123456789abcdef' }, function (st, h, b) { eq('kurulum: doğru anahtar 200', st, 200); eq('kurulum: anahtar kaydedildi', saved, 'GOODKEY-0123456789abcdef'); ok('kurulum: başarı sayfasında form yok', b.indexOf('<form') < 0); next(); }); });
+  steps.push(function () {
+    var n = 0;
+    (function bad() { req('GET', '/?c=x' + n, null, function () { if (++n < 20) return bad();
+      req('GET', '/?c=' + S.code(), null, function (st) { eq('kurulum: 20 yanlış denemeden sonra kilit (doğru kod da 429)', st, 429); next(); }); }); })();
+  });
+  steps.push(function () { var c = S.code(); S.stop(); ok('kurulum: kapatınca kod yenilenir', S.code() !== c); ok('kurulum: kapalı', !S.running()); next(); });
+  next();
+})();

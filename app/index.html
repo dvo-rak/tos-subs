@@ -25,6 +25,16 @@
   #sub.bottom { font-size: 28px; line-height: 1.22; padding: 4px 18px; }
   #sub.bottom .old { font-size: 21px; line-height: 1.2; }   /* geç gelen önceki cümle küçük; kutu tek satırken İngilizceye binmez */
   #sub .old + .cur { margin-top: 4px; }
+  /* 0.8.0 görünüm: yazı boyu (Menü › Görünüm) — "en altta" varyantları sonra gelir ki onlar kazansın */
+  #sub.sz-s { font-size: 26px; } #sub.sz-s .old { font-size: 21px; }
+  #sub.sz-l { font-size: 38px; } #sub.sz-l .old { font-size: 30px; }
+  #sub.sz-xl { font-size: 44px; } #sub.sz-xl .old { font-size: 34px; }
+  #sub.bottom.sz-s { font-size: 23px; } #sub.bottom.sz-s .old { font-size: 18px; }
+  #sub.bottom.sz-l { font-size: 33px; } #sub.bottom.sz-l .old { font-size: 25px; }
+  #sub.bottom.sz-xl { font-size: 38px; } #sub.bottom.sz-xl .old { font-size: 29px; }
+  /* yazı rengi */
+  #sub.c-white { color: #ffffff; } #sub.c-white .old { color: rgba(255,255,255,.5); }
+  #sub.c-cyan { color: #7dd3fc; } #sub.c-cyan .old { color: rgba(125,211,252,.5); }
 
   /* Sol üst ipucu: İngilizce ipucu kutusunun TAM ÜZERİNDE, %90 koyu (servis altındaki İngilizceyi okumaya devam eder) */
   #help {
@@ -178,6 +188,31 @@
   #menu .keys > span { display: flex; align-items: center; margin: 4px 18px 4px 0; }
   #menu .kd { width: 16px; height: 16px; border-radius: 8px; margin-right: 8px; }
   #menu .kc { padding: 2px 9px; margin-right: 8px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--muted); font-size: 15px; font-weight: 700; color: #e7e5e4; }
+  /* 0.8.0: menü listesi kaydırılır (öğeler ekrana sığmayınca odak görünür kalır) */
+  #menu { max-height: 1000px; display: none; flex-direction: column; }
+  #menu.open { display: flex; }
+  #menu .ml { flex: 1; overflow: hidden; position: relative; }
+  #menu .mi { padding-top: 7px; padding-bottom: 7px; }
+  #menu .gl { margin-top: 10px; }
+  #menu .sw { display: inline-block; width: 18px; height: 18px; border-radius: 9px; margin-right: 10px; border: 2px solid rgba(255,255,255,.25); }
+
+  /* Arama alanı: köşe işaretleri (çizgi değil; ekran okuması bunları altyazı sanmasın) */
+  #area { position: absolute; display: none; pointer-events: none; }
+  #area i { position: absolute; width: 44px; height: 44px; border: 0 solid #60a5fa; }
+  #area i.a { left: 0; top: 0; border-left-width: 5px; border-top-width: 5px; border-top-left-radius: 10px; }
+  #area i.b { right: 0; top: 0; border-right-width: 5px; border-top-width: 5px; border-top-right-radius: 10px; }
+  #area i.c { left: 0; bottom: 0; border-left-width: 5px; border-bottom-width: 5px; border-bottom-left-radius: 10px; }
+  #area i.d { right: 0; bottom: 0; border-right-width: 5px; border-bottom-width: 5px; border-bottom-right-radius: 10px; }
+  #area .lab { position: absolute; left: 0; bottom: 100%; margin-bottom: 12px; padding: 8px 16px; border-radius: 999px; white-space: nowrap;
+    font: 600 21px/1.3 var(--ui-font); color: #dbeafe; background: rgba(28,25,23,.92); border: 1px solid rgba(96,165,250,.5); }
+  /* Görünüm önizlemesi: ekranın üstünde (arama alanlarının dışında) */
+  #preview { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); display: none; padding: 6px 20px; border-radius: 14px;
+    background: rgba(0,0,0,.9); color: #ffe066; font: 600 32px/1.3 sans-serif; white-space: nowrap; text-shadow: 0 2px 4px rgba(0,0,0,.85); }
+  /* Durum ışığı (sol üst): yeşil çalışıyor · sarı bekliyor/bağlanıyor · kırmızı sorun var */
+  #light { position: absolute; left: 14px; top: 14px; width: 14px; height: 14px; border-radius: 7px; display: none; background: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 10px 2px rgba(245,158,11,.55); opacity: .85; transition: background-color .4s, box-shadow .4s; }
+  #light.green { background: #22c55e; box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 10px 2px rgba(34,197,94,.55); }
+  #light.red { background: #ef4444; box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 12px 3px rgba(239,68,68,.65); }
   #menu .legal { margin: 10px 8px 0; font-size: 13px; color: #57534e; }
 </style>
 </head>
@@ -194,7 +229,10 @@
 
 <div id="wiz"><div class="card surface" id="wiz-card"></div></div>
 
+<div id="area"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><div class="lab"></div></div>
 <div id="menu" class="surface"></div>
+<div id="preview"></div>
+<div id="light"></div>
 
 <script src="lib/qrcode.js"></script>
 <script src="icons.js"></script>

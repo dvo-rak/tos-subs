@@ -2,6 +2,7 @@
 // UI translations. To add a language, copy a block and translate it; missing keys fall back to English.
 window.I18N = {
   en: {
+    'menu.gLook': 'Appearance', 'menu.area': 'Search area', 'area.standard': 'Standard', 'area.wide': 'Wide', 'area.high': 'Higher', 'area.tall': 'Lower half', 'area.hint': 'Subtitles are searched inside the blue corners', 'menu.size': 'Text size', 'size.s': 'Small', 'size.m': 'Medium', 'size.l': 'Large', 'size.xl': 'Extra large', 'menu.color': 'Text colour', 'color.yellow': 'Yellow', 'color.white': 'White', 'color.cyan': 'Cyan', 'menu.light': 'Status light', 'opt.on': 'On', 'opt.off': 'Off', 'look.sample': 'This is how translations will look.',
     name: 'English',
     'step.welcome': 'Welcome', 'step.language': 'Language', 'step.hdmi': 'HDMI input', 'step.key': 'Gemini key', 'step.place': 'Subtitle position', 'step.ready': 'Ready',
     'btn.start': 'Start', 'btn.back': 'Back', 'btn.next': 'Next', 'btn.finish': 'Start translating',
@@ -60,6 +61,7 @@ window.I18N = {
     'err.auth': 'The Gemini key was rejected. Enter the correct key with the Blue button.', 'err.404': 'Gemini model not found. Please update the app.', 'err.net': 'Translation unavailable: could not reach Google. It usually fixes itself shortly.'
   },
   tr: {
+    'menu.gLook': 'Görünüm', 'menu.area': 'Arama alanı', 'area.standard': 'Standart', 'area.wide': 'Geniş', 'area.high': 'Yüksek', 'area.tall': 'Alt yarı', 'area.hint': 'Altyazı mavi köşelerin içinde aranır', 'menu.size': 'Yazı boyutu', 'size.s': 'Küçük', 'size.m': 'Orta', 'size.l': 'Büyük', 'size.xl': 'Çok büyük', 'menu.color': 'Yazı rengi', 'color.yellow': 'Sarı', 'color.white': 'Beyaz', 'color.cyan': 'Turkuaz', 'menu.light': 'Durum ışığı', 'opt.on': 'Açık', 'opt.off': 'Kapalı', 'look.sample': 'Çeviriler böyle görünecek.',
     name: 'Türkçe',
     'step.welcome': 'Hoş geldin', 'step.language': 'Dil', 'step.hdmi': 'HDMI girişi', 'step.key': 'Gemini anahtarı', 'step.place': 'Altyazı yeri', 'step.ready': 'Hazır',
     'btn.start': 'Başla', 'btn.back': 'Geri', 'btn.next': 'İleri', 'btn.finish': 'Çeviriyi başlat',
@@ -118,6 +120,7 @@ window.I18N = {
     'err.auth': 'Gemini anahtarı kabul edilmedi. Mavi tuşla doğru anahtarı gir.', 'err.404': 'Gemini modeli bulunamadı. Uygulamayı güncelle.', 'err.net': 'Çeviri yapılamıyor: Google\'a ulaşılamıyor. Biraz sonra kendiliğinden düzelir.'
   },
   es: {
+    'menu.gLook': 'Apariencia', 'menu.area': 'Zona de búsqueda', 'area.standard': 'Estándar', 'area.wide': 'Amplia', 'area.high': 'Más alta', 'area.tall': 'Mitad inferior', 'area.hint': 'Los subtítulos se buscan dentro de las esquinas azules', 'menu.size': 'Tamaño del texto', 'size.s': 'Pequeño', 'size.m': 'Mediano', 'size.l': 'Grande', 'size.xl': 'Muy grande', 'menu.color': 'Color del texto', 'color.yellow': 'Amarillo', 'color.white': 'Blanco', 'color.cyan': 'Cian', 'menu.light': 'Luz de estado', 'opt.on': 'Sí', 'opt.off': 'No', 'look.sample': 'Así se verán las traducciones.',
     name: 'Español',
     'step.welcome': 'Bienvenida', 'step.language': 'Idioma', 'step.hdmi': 'Entrada HDMI', 'step.key': 'Clave Gemini', 'step.place': 'Posición', 'step.ready': 'Listo',
     'btn.start': 'Empezar', 'btn.back': 'Atrás', 'btn.next': 'Siguiente', 'btn.finish': 'Empezar a traducir',
@@ -176,6 +179,7 @@ window.I18N = {
     'err.auth': 'Gemini rechazó la clave. Introduce la correcta con el botón Azul.', 'err.404': 'No se encontró el modelo de Gemini. Actualiza la aplicación.', 'err.net': 'No se puede traducir: no se alcanza Google. Suele resolverse solo en breve.'
   },
   de: {
+    'menu.gLook': 'Darstellung', 'menu.area': 'Suchbereich', 'area.standard': 'Standard', 'area.wide': 'Breit', 'area.high': 'Höher', 'area.tall': 'Untere Hälfte', 'area.hint': 'Untertitel werden innerhalb der blauen Ecken gesucht', 'menu.size': 'Textgröße', 'size.s': 'Klein', 'size.m': 'Mittel', 'size.l': 'Groß', 'size.xl': 'Sehr groß', 'menu.color': 'Textfarbe', 'color.yellow': 'Gelb', 'color.white': 'Weiß', 'color.cyan': 'Cyan', 'menu.light': 'Statuslicht', 'opt.on': 'An', 'opt.off': 'Aus', 'look.sample': 'So sehen die Übersetzungen aus.',
     name: 'Deutsch',
     'step.welcome': 'Willkommen', 'step.language': 'Sprache', 'step.hdmi': 'HDMI-Eingang', 'step.key': 'Gemini-Schlüssel', 'step.place': 'Position', 'step.ready': 'Fertig',
     'btn.start': 'Los geht\'s', 'btn.back': 'Zurück', 'btn.next': 'Weiter', 'btn.finish': 'Übersetzung starten',
@@ -234,6 +238,7 @@ window.I18N = {
     'err.auth': 'Der Gemini-Schlüssel wurde abgelehnt. Gib mit der Blauen Taste den richtigen ein.', 'err.404': 'Gemini-Modell nicht gefunden. Bitte die App aktualisieren.', 'err.net': 'Übersetzung nicht möglich: Google nicht erreichbar. Das behebt sich meist von selbst.'
   },
   fr: {
+    'menu.gLook': 'Apparence', 'menu.area': 'Zone de recherche', 'area.standard': 'Standard', 'area.wide': 'Large', 'area.high': 'Plus haute', 'area.tall': 'Moitié basse', 'area.hint': 'Les sous-titres sont recherchés entre les coins bleus', 'menu.size': 'Taille du texte', 'size.s': 'Petite', 'size.m': 'Moyenne', 'size.l': 'Grande', 'size.xl': 'Très grande', 'menu.color': 'Couleur du texte', 'color.yellow': 'Jaune', 'color.white': 'Blanc', 'color.cyan': 'Cyan', 'menu.light': 'Voyant d\'état', 'opt.on': 'Activé', 'opt.off': 'Désactivé', 'look.sample': 'Voici à quoi ressembleront les traductions.',
     name: 'Français',
     'step.welcome': 'Bienvenue', 'step.language': 'Langue', 'step.hdmi': 'Entrée HDMI', 'step.key': 'Clé Gemini', 'step.place': 'Position', 'step.ready': 'Prêt',
     'btn.start': 'Commencer', 'btn.back': 'Retour', 'btn.next': 'Suivant', 'btn.finish': 'Lancer la traduction',
@@ -292,6 +297,7 @@ window.I18N = {
     'err.auth': 'La clé Gemini a été refusée. Saisis la bonne avec la touche Bleue.', 'err.404': 'Modèle Gemini introuvable. Mets l\'application à jour.', 'err.net': 'Traduction impossible : Google est inaccessible. Cela se règle souvent seul.'
   },
   pt: {
+    'menu.gLook': 'Aparência', 'menu.area': 'Área de busca', 'area.standard': 'Padrão', 'area.wide': 'Larga', 'area.high': 'Mais alta', 'area.tall': 'Metade inferior', 'area.hint': 'As legendas são procuradas dentro dos cantos azuis', 'menu.size': 'Tamanho do texto', 'size.s': 'Pequeno', 'size.m': 'Médio', 'size.l': 'Grande', 'size.xl': 'Muito grande', 'menu.color': 'Cor do texto', 'color.yellow': 'Amarelo', 'color.white': 'Branco', 'color.cyan': 'Ciano', 'menu.light': 'Luz de status', 'opt.on': 'Ligado', 'opt.off': 'Desligado', 'look.sample': 'É assim que as traduções vão aparecer.',
     name: 'Português',
     'step.welcome': 'Boas-vindas', 'step.language': 'Idioma', 'step.hdmi': 'Entrada HDMI', 'step.key': 'Chave Gemini', 'step.place': 'Posição', 'step.ready': 'Pronto',
     'btn.start': 'Começar', 'btn.back': 'Voltar', 'btn.next': 'Avançar', 'btn.finish': 'Iniciar tradução',
@@ -350,6 +356,7 @@ window.I18N = {
     'err.auth': 'A chave do Gemini foi recusada. Digite a correta com o botão Azul.', 'err.404': 'Modelo do Gemini não encontrado. Atualize o aplicativo.', 'err.net': 'Tradução indisponível: não foi possível acessar o Google. Costuma se resolver sozinho.'
   },
   ru: {
+    'menu.gLook': 'Вид', 'menu.area': 'Зона поиска', 'area.standard': 'Стандарт', 'area.wide': 'Широкая', 'area.high': 'Выше', 'area.tall': 'Нижняя половина', 'area.hint': 'Субтитры ищутся внутри синих уголков', 'menu.size': 'Размер текста', 'size.s': 'Мелкий', 'size.m': 'Средний', 'size.l': 'Крупный', 'size.xl': 'Очень крупный', 'menu.color': 'Цвет текста', 'color.yellow': 'Жёлтый', 'color.white': 'Белый', 'color.cyan': 'Голубой', 'menu.light': 'Индикатор', 'opt.on': 'Вкл', 'opt.off': 'Выкл', 'look.sample': 'Так будут выглядеть переводы.',
     name: 'Русский',
     'step.welcome': 'Привет', 'step.language': 'Язык', 'step.hdmi': 'Вход HDMI', 'step.key': 'Ключ Gemini', 'step.place': 'Положение', 'step.ready': 'Готово',
     'btn.start': 'Начать', 'btn.back': 'Назад', 'btn.next': 'Далее', 'btn.finish': 'Запустить перевод',

@@ -5,24 +5,44 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write   # tag push → create a release with the .ipk
+  contents: write   # create the release (and its tag) with the .ipk
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  # The TV service runs on Node.js 8.12 (webOS 5). Run the tests on that exact runtime as well,
+  # so modern syntax or APIs that slip into the service are caught before they reach a TV.
+  node8:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 8.12.0
+      - name: Tests on Node.js 8.12 (same runtime as webOS 5)
+        run: node tools/test.js
+
+  build:
+    runs-on: ubuntu-latest
+    needs: node8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags are needed to decide whether this version was already released
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - name: Install dev dependencies (webOS CLI, acorn)
         run: npm ci
-      - name: Source checks (identity, ES2017 syntax, translations, language lists)
+      - name: Source checks (identity, ES2017 syntax, translations, language lists, release notes)
         run: npm run check
-      - name: Tests (perf helpers, backoff, housekeeping, watchdog)
+      - name: Tests (perf helpers, regions, setup page, housekeeping, watchdog)
         run: npm test
       - name: Build the .ipk
         run: sh tools/build-release.sh
@@ -40,10 +60,31 @@ jobs:
           path: |
             dist/release/*.ipk
             dist/release/SHA256SUMS.txt
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+
+      # Release rule: a pushed v* tag is released as is. On main, the version in app/appinfo.json is released
+      # automatically the first time it appears (tag v<version> is created on this commit). So merging a PR that
+      # bumps the version publishes the .ipk; merging without a bump only produces the build artifact above.
+      - name: Decide release
+        id: rel
+        if: github.event_name == 'push'
+        run: |
+          VER=$(node -p "require('./app/appinfo.json').version")
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            [ "${GITHUB_REF_NAME}" = "v$VER" ] || { echo "Tag ${GITHUB_REF_NAME} does not match app version v$VER" >&2; exit 1; }
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$VER" >/dev/null; then
+            echo "v$VER already released; nothing to publish (bump the version to release)."
+          else
+            echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish release
+        if: steps.rel.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: tos-subs ${{ steps.rel.outputs.tag }}
+          make_latest: true
           files: |
             dist/release/*.ipk
             dist/release/SHA256SUMS.txt
