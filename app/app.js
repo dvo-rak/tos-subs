@@ -134,7 +134,7 @@
       var key = k.toUpperCase();
       if (BTN[key] || BTN[k]) return BTN[key] || BTN[k];
       if (/^(L[123]|R[123]|OPTIONS|TOUCHPAD|UP|DOWN|LEFT|RIGHT|SHARE)$/.test(key)) {
-        var lab = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', TOUCHPAD: 'Dokunmatik', OPTIONS: 'OPTIONS', SHARE: 'SHARE' }[key] || key;
+        var lab = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', TOUCHPAD: 'TOUCHPAD', OPTIONS: 'OPTIONS', SHARE: 'SHARE' }[key] || key;
         return '<span class="lbl">' + lab + '</span>';
       }
       return m;
@@ -197,6 +197,8 @@
   var UI_CODES = ['en', 'tr', 'es', 'de', 'fr', 'pt', 'ru'];
   function deviceLang() { return String((navigator.languages && navigator.languages[0]) || navigator.language || 'en'); }
   function uiCode() { var o = store.get('ui'); if (o && I18N[o]) return o; var d = deviceLang().slice(0, 2).toLowerCase(); return I18N[d] ? d : 'en'; }
+  // Büyük harf dönüşümü dile göre doğru olsun (Türkçe: i → İ)
+  function applyUiLang() { try { document.documentElement.lang = uiCode(); } catch (e) {} }
   function t(key, a) {
     var d = I18N[uiCode()], s = (d && d[key]) || I18N.en[key] || key;
     return a === undefined ? s : s.replace('{0}', a);
@@ -246,7 +248,19 @@
     luna('stop', SVC + 'stop', {});
     luna('exit', SVC + 'showInput', { port: port });
   }
-  function btn(label, act, o) { o = o || {}; return { label: label, sub: o.sub, act: act, sel: o.sel, primary: o.primary, off: o.off, cls: o.cls }; }
+  var ICONS = window.ICONS || {};
+  function ic(name, cls) { var s = ICONS[name] || ''; return cls ? s.replace('class="ic"', 'class="ic ' + cls + '"') : s; }
+  function btn(label, act, o) { o = o || {}; return { label: label, sub: o.sub, act: act, sel: o.sel, primary: o.primary, off: o.off, cls: o.cls, icon: o.icon, iconAfter: o.iconAfter, pre: o.pre }; }
+  // Konum önizlemesi: ekran, orijinal altyazı (gri) ve çeviri (mavi) — seçimin nasıl görüneceğini gösterir
+  function placePreview(id) {
+    var o = '<rect x="58" y="' + (id === 'bottom' ? 100 : 104) + '" width="144" height="12" rx="6" fill="#a8a29e" fill-opacity=".6"/>';
+    var tr = id === 'bottom' ? '<rect x="38" y="122" width="184" height="14" rx="7" fill="#60a5fa"/>'
+      : id === 'above' ? '<rect x="48" y="80" width="164" height="14" rx="7" fill="#60a5fa"/>'
+      : '<rect x="40" y="96" width="180" height="26" rx="8" fill="#0c0a09" fill-opacity=".92"/><rect x="52" y="103" width="156" height="12" rx="6" fill="#60a5fa"/>';
+    return '<svg class="pv" viewBox="0 0 260 146"><defs><linearGradient id="pg' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#44403c"/><stop offset="1" stop-color="#1c1917"/></linearGradient></defs>' +
+      '<rect width="260" height="146" rx="12" fill="url(#pg' + id + ')"/><circle cx="210" cy="40" r="18" fill="#57534e"/><path d="M0 110 L70 62 L120 96 L170 70 L260 118 V146 H0Z" fill="#292524"/>' +
+      (id === 'cover' ? o + tr : o + tr) + '</svg>';
+  }
   function navRow(list) { list.isNav = true; return list; }
 
   // Anahtar bilgisi (QR adresi) servisten alınır
@@ -263,11 +277,11 @@
   function wizModel() {
     if (wiz.diag) return diagModel();
     var s = wiz.step, i, j;
-    var back = btn(t('btn.back'), function () { if (wiz.single) closeWizard(); else wizGo(s - 1); });
-    var next = btn(t('btn.next'), function () { if (wiz.single) closeWizard(); else wizGo(s + 1); }, { primary: true });
+    var back = btn(t('btn.back'), function () { if (wiz.single) closeWizard(); else wizGo(s - 1); }, { icon: 'arrow-left' });
+    var next = btn(t('btn.next'), function () { if (wiz.single) closeWizard(); else wizGo(s + 1); }, { primary: true, iconAfter: 'arrow-right' });
     if (s === 0) {
-      return { title: '<img src="img/logo-96.png" alt="">tos<b>-subs</b>', lead: t('welcome.lead'), body: '',
-        rows: [navRow([btn(t('btn.start'), function () { wizGo(1); }, { primary: true })])], focus: [0, 0] };
+      return { logo: true, title: 'tos<b>-subs</b>', lead: t('welcome.lead'), body: '',
+        rows: [navRow([btn(t('btn.start'), function () { wizGo(1); }, { primary: true, iconAfter: 'arrow-right', cls: 'wide' })])], focus: [0, 0] };
     }
     if (s === 1) {   // çeviri dili
       var rows = [], fr = 0, fc = 0, row = [];
@@ -279,7 +293,7 @@
         if (row.length === 5 || i === LANG_LIST.length - 1) { rows.push(row); row = []; }
       }
       rows.push(navRow([back, next]));
-      return { title: t('lang.title'), lead: esc(t('lang.lead')) + '  ✔ ' + esc(t('lang.chosen', langInfo(target)[1])), body: '', rows: rows, focus: [fr, fc] };
+      return { icon: 'languages', title: t('lang.title'), lead: esc(t('lang.lead')) + '<span class="chosen">' + esc(t('lang.chosen', langInfo(target)[1])) + '</span>', body: '', rows: rows, focus: [fr, fc] };
     }
     if (s === 2) {   // HDMI
       var opts = [btn(t('hdmi.auto'), function () {
@@ -288,32 +302,32 @@
           if (r && r.port) { port = r.port; showHdmi(port); luna('setinput', SVC + 'setInput', { port: port }); wiz.msg = t('hdmi.found', port); } else { wiz.msg = t('hdmi.none'); }
           if (wiz.open && wiz.step === 2) renderWiz();
         });
-      }, { sub: t('hdmi.autoSub') })];
-      for (j = 1; j <= 4; j++) (function (n) { opts.push(btn('HDMI ' + n, function () { setPort(n); wiz.msg = t('hdmi.chosen', n); renderWiz(); }, { sel: port === n })); })(j);
-      return { title: t('hdmi.title'), lead: esc(t('hdmi.lead')) + (wiz.msg ? '  ✔ ' + esc(wiz.msg) : ''), body: '', rows: [opts, navRow([back, next])], focus: [0, port] };
+      }, { sub: t('hdmi.autoSub'), icon: 'scan-search' })];
+      for (j = 1; j <= 4; j++) (function (n) { opts.push(btn('HDMI ' + n, function () { setPort(n); wiz.msg = t('hdmi.chosen', n); renderWiz(); }, { sel: port === n, cls: 'port' })); })(j);
+      return { icon: 'hdmi-port', title: t('hdmi.title'), lead: esc(t('hdmi.lead')) + (wiz.msg ? '<span class="chosen">' + esc(wiz.msg) + '</span>' : ''), body: '', rows: [opts, navRow([back, next])], focus: [0, port] };
     }
     if (s === 3) {   // Gemini anahtarı
       if (wiz.hasKey && !wiz.showQr) {
-        return { title: t('key.title'), lead: '', body: '<div class="ok">' + esc(t('key.ready')) + '</div><div class="lead">' + esc(t('key.readyLead')) + '</div>',
-          rows: [[btn(t('key.change'), function () { wiz.showQr = true; renderWiz(true); })], navRow([back, next])], focus: [1, 1] };
+        return { icon: 'key-round', title: t('key.title'), lead: '', body: '<div class="ok">' + ic('circle-check') + esc(String(t('key.ready')).replace(/^✔\s*/, '')) + '</div><div class="lead">' + esc(t('key.readyLead')) + '</div>',
+          rows: [[btn(t('key.change'), function () { wiz.showQr = true; renderWiz(true); }, { icon: 'key-round' })], navRow([back, next])], focus: [1, 1] };
       }
       var bodyK = '<div class="split"><div class="qr">' + (wiz.qr || '<div style="width:300px;height:300px"></div>') + '</div><div><ol>' +
         '<li>' + esc(t('key.s1')) + '</li><li>' + esc(t('key.s2')) + '</li><li>' + t('key.s3') + '</li></ol>' +
         '<div class="url">' + esc(wiz.url || t('key.preparing')) + '</div></div></div>';
-      return { title: t('key.title'), lead: esc(t('key.lead')), body: bodyK,
+      return { icon: 'key-round', title: t('key.title'), lead: esc(t('key.lead')), body: bodyK,
         rows: [navRow([back, wiz.hasKey ? next : btn(t('btn.next'), null, { off: true })])], focus: [0, 0] };
     }
     if (s === 4) {   // çeviri yeri
       var po = [];
-      for (i = 0; i < PLACE_IDS.length; i++) (function (id) { po.push(btn(placeName(id), function () { setPlace(id); renderWiz(); }, { sel: placement === id })); })(PLACE_IDS[i]);
-      return { title: t('place.title'), lead: t('place.lead'), body: '<div class="desc">' + esc(t('place.' + PLACE_IDS[placeIndex()] + 'D')) + '</div>',
+      for (i = 0; i < PLACE_IDS.length; i++) (function (id) { po.push(btn(placeName(id), function () { setPlace(id); renderWiz(); }, { sel: placement === id, cls: 'tile', pre: placePreview(id) })); })(PLACE_IDS[i]);
+      return { icon: 'captions', title: t('place.title'), lead: t('place.lead'), body: '<div class="desc">' + esc(t('place.' + PLACE_IDS[placeIndex()] + 'D')) + '</div>',
         rows: [po, navRow([back, next])], focus: [0, placeIndex()] };
     }
-    return { title: t('ready.title'), lead: esc(t('ready.lead')),
+    return { icon: 'circle-check', title: t('ready.title'), lead: esc(t('ready.lead')),
       body: '<div class="sum"><div><span>' + esc(t('ready.hdmi')) + '</span>HDMI ' + port + '</div><div><span>' + esc(t('ready.key')) + '</span>' + esc(wiz.hasKey ? t('ready.yes') : t('ready.no')) + '</div>' +
         '<div><span>' + esc(t('ready.lang')) + '</span>' + esc(langInfo(target)[1]) + '</div><div><span>' + esc(t('ready.place')) + '</span>' + esc(placeName(placement)) + '</div></div>' +
         '<div class="desc">' + t('ready.tip') + '</div>',
-      rows: [navRow([back, btn(t('btn.finish'), function () { store.set('wizDone', '1'); closeWizard(); status(t('toast.ready'), 5000); }, { primary: true })])], focus: [0, 1] };
+      rows: [navRow([back, btn(t('btn.finish'), function () { store.set('wizDone', '1'); closeWizard(); status(t('toast.ready'), 5000); }, { primary: true, icon: 'play', cls: 'wide' })])], focus: [0, 1] };
   }
 
   // --- Tanılama ekranı (menü › Diagnostics): servisin yerel ölçümleri 2 sn'de bir yenilenir; hiçbir şey dışarı gönderilmez ---
@@ -337,9 +351,9 @@
         '</div><div class="dcol"><h3>' + esc(t('diag.sys')) + '</h3>' +
         dRow(t('diag.mem'), (sy.rssMb || '–') + ' / ' + (sy.rssPeakMb || '–') + ' MB') + dRow(t('diag.uptime'), dDur(p.uptimeSec || 0)) +
         dRow(t('diag.restarts'), c.watchdogRestarts || 0) + dRow(t('diag.stored'), (ca.sentences || 0) + ' / ' + (ca.shapes || 0)) +
-        '</div></div>' + dRow(t('diag.lasterr'), tx.lastError ? String(tx.lastError).slice(0, 110) : t('diag.none'));
+        '</div></div><div class="lasterr">' + dRow(t('diag.lasterr'), tx.lastError ? String(tx.lastError).slice(0, 110) : t('diag.none')) + '</div>';
     }
-    return { title: t('diag.title'), lead: '', body: body, rows: [navRow([btn(t('diag.close'), closeWizard, { primary: true })])], focus: [0, 0] };
+    return { icon: 'activity', title: t('diag.title'), lead: '', body: body, rows: [navRow([btn(t('diag.close'), closeWizard, { primary: true })])], focus: [0, 0] };
   }
   function fetchPerf() {
     luna('perf', SVC + 'perf', {}, function (r) { wiz.perf = r; if (wiz.open && wiz.diag) renderWiz(); });
@@ -354,24 +368,32 @@
   }
 
   function renderWiz(resetFocus) {
+    applyUiLang();
     var m = wizModel();
     wiz.rows = m.rows;
     if (resetFocus) { wiz.r = m.focus[0]; wiz.c = m.focus[1]; }
     wiz.r = Math.max(0, Math.min(wiz.r, m.rows.length - 1));
     wiz.c = Math.max(0, Math.min(wiz.c, m.rows[wiz.r].length - 1));
-    var dots = '';
-    if (!wiz.single) for (var i = 0; i < STEP_IDS.length; i++) dots += '<div class="dot' + (i < wiz.step ? ' done' : i === wiz.step ? ' on' : '') + '"></div>';
+    var top = '<div class="top">' + (m.logo ? '' : '<div class="brand"><img src="img/logo-96.png" alt="">tos<b>-subs</b></div>') + '<div class="grow"></div>';
+    if (!wiz.single) {
+      top += '<div class="stepname">' + (wiz.step + 1) + ' / ' + STEP_IDS.length + ' · ' + esc(t('step.' + STEP_IDS[wiz.step])) + '</div><div class="dots">';
+      for (var i = 0; i < STEP_IDS.length; i++) top += '<div class="dot' + (i < wiz.step ? ' done' : i === wiz.step ? ' on' : '') + '"></div>';
+      top += '</div>';
+    }
+    top += '</div>';
     var rowsHtml = '';
     for (var r = 0; r < m.rows.length; r++) {
       rowsHtml += '<div class="' + (m.rows[r].isNav ? 'nav' : 'opts') + '">';
       for (var c = 0; c < m.rows[r].length; c++) {
         var b = m.rows[r][c];
-        rowsHtml += '<div class="wbtn' + (b.cls ? ' ' + b.cls : '') + (b.sel ? ' sel' : '') + (b.primary ? ' primary' : '') + (b.off ? ' off' : '') + (r === wiz.r && c === wiz.c ? ' focus' : '') + '">' + esc(b.label) + (b.sub ? '<small>' + esc(b.sub) + '</small>' : '') + '</div>';
+        rowsHtml += '<div class="wbtn' + (b.cls ? ' ' + b.cls : '') + (b.sel ? ' sel' : '') + (b.primary ? ' primary' : '') + (b.off ? ' off' : '') + (r === wiz.r && c === wiz.c ? ' focus' : '') + '">' +
+          (b.pre || '') + (b.icon ? ic(b.icon) : '') + '<span class="bl">' + esc(b.label) + (b.sub ? '<small>' + esc(b.sub) + '</small>' : '') + '</span>' +
+          (b.iconAfter ? ic(b.iconAfter, 'after') : '') + '</div>';
       }
       rowsHtml += '</div>';
     }
-    wizCard.innerHTML = (dots ? '<div class="dots">' + dots + '</div><div class="stepname">' + (wiz.step + 1) + ' / ' + STEP_IDS.length + ' · ' + esc(t('step.' + STEP_IDS[wiz.step])) + '</div>' : '') +
-      '<h2>' + m.title + '</h2>' + (m.lead ? '<p class="lead">' + m.lead + '</p>' : '') + m.body + rowsHtml +
+    var tile = m.logo ? '<div class="htile"><img src="img/logo-192.png" alt=""></div>' : (m.icon ? '<div class="htile">' + ic(m.icon) + '</div>' : '');
+    wizCard.innerHTML = top + '<div class="head">' + tile + '<h2>' + m.title + '</h2></div>' + (m.lead ? '<p class="lead">' + m.lead + '</p>' : '') + m.body + rowsHtml +
       '<div class="hint">' + esc(t('nav.hint')) + '</div>';
   }
   function wizGo(n) {
@@ -411,22 +433,40 @@
   function menuItems() {
     var uiVals = ['auto'].concat(UI_CODES), cur = store.get('ui') || 'auto';
     return [
-      { label: t('menu.place'), value: placeName(placement), cycle: true, act: function (d) { setPlace(PLACE_IDS[(placeIndex() + d + PLACE_IDS.length) % PLACE_IDS.length]); } },
-      { label: t('menu.hdmi'), value: 'HDMI ' + port, cycle: true, act: function (d) { setPort(((port - 1 + d + 4) % 4) + 1); } },
-      { label: t('menu.lang'), value: langInfo(target)[1] + ' ▸', act: function () { openWizard(1, true); } },
-      { label: t('menu.key'), value: (wiz.hasKey ? t('menu.yes') : t('menu.no')) + ' ▸', act: function () { openWizard(3, true); } },
-      { label: t('menu.diag'), value: '▸', act: openDiag },
-      { label: t('menu.ui'), value: cur === 'auto' ? t('ui.auto') : I18N[cur].name, cycle: true, act: function (d) {
+      { group: t('menu.gTrans') },
+      { icon: 'captions', label: t('menu.place'), value: placeName(placement), cycle: true, act: function (d) { setPlace(PLACE_IDS[(placeIndex() + d + PLACE_IDS.length) % PLACE_IDS.length]); } },
+      { icon: 'languages', label: t('menu.lang'), value: langInfo(target)[1], act: function () { openWizard(1, true); } },
+      { icon: 'key-round', label: t('menu.key'), value: wiz.hasKey ? t('menu.yes') : t('menu.no'), act: function () { openWizard(3, true); } },
+      { group: t('menu.gDevice') },
+      { icon: 'hdmi-port', label: t('menu.hdmi'), value: 'HDMI ' + port, cycle: true, act: function (d) { setPort(((port - 1 + d + 4) % 4) + 1); } },
+      { icon: 'globe', label: t('menu.ui'), value: cur === 'auto' ? t('ui.auto') : I18N[cur].name, cycle: true, act: function (d) {
         var i = uiVals.indexOf(cur); if (i < 0) i = 0; var v = uiVals[(i + d + uiVals.length) % uiVals.length];
         store.set('ui', v === 'auto' ? '' : v); } },
-      { label: t('menu.wizard'), value: '▸', act: function () { openWizard(0); } },
-      { label: t('menu.exit'), value: '▸', act: exitApp }
+      { group: t('menu.gMore') },
+      { icon: 'activity', label: t('menu.diag'), value: '', act: openDiag },
+      { icon: 'wand-sparkles', label: t('menu.wizard'), value: '', act: function () { openWizard(0); } },
+      { icon: 'log-out', label: t('menu.exit'), value: '', act: exitApp, danger: true }
     ];
   }
+  // Odaklanabilir öğeler (grup başlıkları atlanır)
+  function menuFocusable() { return menuItems().filter(function (x) { return !x.group; }); }
   function renderMenu() {
-    var items = menuItems(), html = '<h1><img src="img/logo-96.png" alt="">tos<b>-subs</b></h1>';
-    for (var i = 0; i < items.length; i++) html += '<div class="mi' + (i === menu.i ? ' focus' : '') + '"><span>' + esc(items[i].label) + '</span><span>' + (items[i].cycle ? '◀ ' : '') + esc(items[i].value) + (items[i].cycle ? ' ▶' : '') + '</span></div>';
-    menuEl.innerHTML = html + '<div class="tip">' + t('menu.tip') + '</div><div class="tip" style="font-size:14px;opacity:.7">tos-subs · AGPL-3.0 · based on TranslateOS © 2026 Emrah AYDIN</div>';
+    applyUiLang();
+    var items = menuItems(), fi = -1;
+    var pill = wiz.hasKey ? '<span class="pill ok">' + esc(t('menu.on')) + '</span>' : '<span class="pill warn">' + esc(t('menu.nokey')) + '</span>';
+    var html = '<div class="mh"><img src="img/logo-192.png" alt=""><div class="t"><div class="n">tos<b>-subs</b></div><div class="v">' + esc(t('menu.lang')) + ': ' + esc(langInfo(target)[1]) + ' · HDMI ' + port + '</div></div>' + pill + '</div>';
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.group) { html += '<div class="gl">' + esc(it.group) + '</div>'; continue; }
+      fi++;
+      var v = it.cycle ? ic('chevron-left', 'l') + esc(it.value) + ic('chevron-right', 'r') : esc(it.value) + ic('chevron-right', 'r');
+      html += '<div class="mi' + (fi === menu.i ? ' focus' : '') + (it.danger ? ' danger' : '') + '"><span class="it">' + ic(it.icon) + '</span><span class="lb">' + esc(it.label) + '</span><span class="vl">' + v + '</span></div>';
+    }
+    html += '<div class="keys"><span><span class="kc">▲▼</span><span class="kc">◀▶</span></span><span><span class="kc">OK</span></span>' +
+      '<span><span class="kd" style="background:#facc15"></span>' + esc(t('menu.place')) + '</span>' +
+      '<span><span class="kd" style="background:#3b82f6"></span>' + esc(t('menu.key')) + '</span>' +
+      '<span><span class="kc">1–4</span>HDMI</span></div>';
+    menuEl.innerHTML = html + '<div class="legal">tos-subs · AGPL-3.0 · based on TranslateOS © 2026 Emrah AYDIN</div>';
   }
   function refreshMenu() {
     luna('stats', SVC + 'stats', {}, function (r) {
@@ -436,7 +476,6 @@
       if (menu.open) renderMenu();
     });
   }
-  var menuCloseTimer = null;
   function toggleMenu(show) {
     var open = show === undefined ? !menu.open : show;
     if (open && wiz.open) return;
@@ -445,7 +484,7 @@
     if (open) { menu.i = 0; renderMenu(); refreshMenu(); menuCloseTimer = setTimeout(function () { toggleMenu(false); }, 15000); }   // oyunu kapatmasın
   }
   function menuKey(e) {
-    var k = e.keyCode, items = menuItems(), it = items[menu.i];
+    var k = e.keyCode, items = menuFocusable(), it = items[menu.i];
     clearTimeout(menuCloseTimer); menuCloseTimer = setTimeout(function () { toggleMenu(false); }, 15000);
     if (k === K.UP) menu.i = (menu.i + items.length - 1) % items.length;
     else if (k === K.DOWN) menu.i = (menu.i + 1) % items.length;
@@ -469,10 +508,10 @@
   function autoInput() {
     if (portFixed) { showHdmi(port); return; }
     var done = false;
-    var t = setTimeout(function () { if (!done) { done = true; showHdmi(port); } }, 2500);
+    var fallback = setTimeout(function () { if (!done) { done = true; showHdmi(port); } }, 2500);
     luna('pick', SVC + 'pickInput', {}, function (r) {
       if (done) { if (r && r.port && r.port !== port) { port = r.port; showHdmi(port); } return; }
-      done = true; clearTimeout(t);
+      done = true; clearTimeout(fallback);
       if (r && r.port) port = r.port;
       showHdmi(port);
     });
@@ -587,7 +626,7 @@
     var k = e.keyCode;
     if (k >= 49 && k <= 52) {   // 1–4: HDMI girişi (her yerde)
       setPort(k - 48); status('HDMI ' + port, 2000);
-      if (wiz.open && wiz.step === 1) { wiz.msg = 'HDMI ' + port + ' seçildi'; renderWiz(); }
+      if (wiz.open && wiz.step === 2 && !wiz.diag) { wiz.msg = t('hdmi.chosen', port); renderWiz(); }
       if (menu.open) renderMenu();
       return;
     }

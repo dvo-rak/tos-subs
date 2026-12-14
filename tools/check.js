@@ -43,6 +43,15 @@ function scan(dir) {
   });
 }
 scan('app'); scan('service');
+// Bölünmüş eski ad (ör. "Translate<b>OS</b>") düz aramaya takılmaz; HTML işaretlemesi arasında da ara
+['app/index.html', 'app/app.js'].forEach(function (p) { if (/translate\s*(<[^>]+>\s*)+os\b/i.test(read(p))) fail(p + ': eski ad "TranslateOS" (HTML ile bölünmüş) kalmış'); });
+// Chromium 68 (webOS 5): desteklenmeyen CSS kullanılmasın
+(function () {
+  var css = read('app/index.html') + read('app/app.js');
+  [[/oklch\(/, 'oklch()'], [/[;{\s]gap\s*:/, 'flex/grid gap'], [/[;{\s]inset\s*:/, 'inset'], [/backdrop-filter/, 'backdrop-filter'], [/:is\(|:where\(|:has\(/, ':is/:where/:has']].forEach(function (r) {
+    if (r[0].test(css)) fail('app: Chromium 68 desteklemiyor: ' + r[1]);
+  });
+})();
 
 // 2) Söz dizimi (Node 8.12 = ES2017)
 var acorn = require('acorn');

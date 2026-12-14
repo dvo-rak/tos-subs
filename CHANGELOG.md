@@ -2,6 +2,15 @@
 
 All notable changes to tos-subs. tos-subs is derived from TranslateOS by Emrah AYDIN (AGPL-3.0); entries up to 0.3.x describe the upstream project.
 
+## Unreleased — New look
+- **New logo and icons:** TV + subtitle bars + AI spark, blue squircle (`docs/img/tos-subs-logo.svg` is the source; PNGs are generated from it).
+- **Redesigned menu, setup wizard, diagnostics, badge and toasts** following shadcn preset `bKsFBxgG` (luma · stone · blue · Inter · Lucide), rebuilt for Chromium 68: hex colours, no flex `gap`, bundled Inter variable font (latin, latin-ext, cyrillic, greek, vietnamese), inline Lucide icons (`app/icons.js`).
+- Menu grouped into *Translation / TV / More* with icons, status pill and a colour-key legend; subtitle-position step shows a preview for each option.
+- Phone key page restyled to match the TV.
+- **Setup page hardening:** unguessable 12-character code (`crypto`), lock-out after 20 wrong codes in 10 min, `no-referrer`/`no-store` headers, server closes 30 s after the key is saved (and at the latest 30 min after it was opened).
+- Fixes: the start badge still said "TranslateOS"; pressing 1–4 during the wizard updated the wrong step and showed a hard-coded Turkish text; "Dokunmatik" hard-coded in the help overlay; `document.lang` follows the interface language (correct Turkish upper-case).
+- `npm run check` now also catches the old name split by HTML tags and CSS that Chromium 68 does not support (`oklch`, `gap`, `inset`, `backdrop-filter`, `:is/:where/:has`).
+
 ## 0.7.0 — Performance and resilience
 - **Diagnostics screen** (menu › Diagnostics): end-to-end delay (avg / p95), Gemini time, requests, share answered without Gemini, frames skipped, capture/analysis time, memory (now / peak), uptime, auto-restarts, last error. All local.
 - **Retry backoff:** exponential pause (1 → 20 s) for timeouts/network/5xx, 15 s for rate limits, 60 s for key/credit errors (reset when a new key is saved). Previously only HTTP 429 paused requests, so a depleted credit or lost network re-sent a request on every new frame.

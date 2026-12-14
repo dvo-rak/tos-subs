@@ -37,7 +37,7 @@ In short:
    npm install -g @webos-tools/cli
    ares-setup-device --add tv --info "{'host':'TV_IP_ADDRESS','port':'9922','username':'prisoner'}"
    ares-novacom --device tv --getkey
-   ares-install --device tv com.tossubs.app_0.6.0_all.ipk
+   ares-install --device tv com.tossubs.app_<version>_all.ipk
    ares-launch  --device tv com.tossubs.app
    ```
 4. Follow the wizard on the TV: pick the language to translate into, pick the HDMI input, scan the QR code with your phone to enter the key.
@@ -63,7 +63,7 @@ On a machine with Node.js 14–16 and the webOS CLI:
 
 ```bash
 git clone https://github.com/tolgakurtuluss/tos-subs.git
-cd <repo-name>
+cd tos-subs
 npm install
 sh tools/build-release.sh        # keyless package → dist/release/*.ipk
 ```
@@ -96,6 +96,6 @@ Run the checks and tests with `npm run check` and `npm test`. Debugging: the ser
 
 [GNU AGPL v3.0](LICENSE). This project is a modified version of TranslateOS by Emrah AYDIN (Copyright © 2026), released under AGPL-3.0; the copyright notice is kept as the license requires. Anyone who distributes a modified version or offers it as a service must publish its source under the same license.
 
-Third party: [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, pairing notice), Google Gemini API.
+Third party: [Inter](https://rsms.me/inter/) font (SIL OFL 1.1, `app/fonts/OFL.txt`), [Lucide](https://lucide.dev) icons (ISC), [jpeg-js](https://github.com/jpeg-js/jpeg-js) (BSD-3-Clause), [ws](https://github.com/websockets/ws) (MIT), [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0, pairing notice), Google Gemini API.
 
 tos-subs is an independent project and is not affiliated with Rockstar Games, Take-Two, Sony Interactive Entertainment or LG Electronics. All trademarks belong to their respective owners.
